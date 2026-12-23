@@ -384,8 +384,8 @@ addEventListener('hashchange', route);
     try { localStorage.germanlabPhrases = 1; } catch (e) {}
   }
   // Cards saved by an earlier version: add missing drawings and the reworded explanations.
-  const REWORD = {'etwas sehr ernst nehmen, sich davon treffen lassen': 'etwas sehr ernst nehmen und darunter leiden', 'etwas mit Respekt gut bewahren': 'etwas mit Respekt behandeln und gut aufbewahren'};
-  for (const c of cards) { let ch = fillArt(c); const m = REWORD[(c.means || [])[0]]; if (m) { c.means[0] = m; ch = true; } if (ch) save(c); }
+  const REWORD = {'Erledige es lieber gleich.': 'Was du heute besorgen kannst, solltest du nicht auf morgen verschieben.', 'etwas sehr ernst nehmen, sich davon treffen lassen': 'etwas sehr ernst nehmen und darunter leiden', 'etwas mit Respekt gut bewahren': 'etwas mit Respekt behandeln und gut aufbewahren'};
+  for (const c of cards) { let ch = fillArt(c); const m = REWORD[(c.means || [])[0]]; if (m) { c.means[0] = m; const p = PHRASES.find(p => p.id === c.id); if (p) c.tone = p.tone; ch = true; } if (ch) save(c); }
   route(); if (!await Store.ready()) toast('This browser blocks storage here, so changes will not be kept.');
 })();
 })();

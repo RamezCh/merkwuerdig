@@ -13,7 +13,7 @@ window.PHRASES = [
 ['Wenn es hart auf hart kommt','when push comes to shove','wenn es wirklich ernst wird','Wenn es hart auf hart kommt, halten wir zusammen.','hart'],
 ['mit Ach und Krach','only just, by the skin of your teeth','gerade so, mit viel Mühe','Ich habe die Prüfung mit Ach und Krach bestanden.','Krach','colloquial'],
 ['Was denn sonst?','What else? Of course!','Natürlich, ist doch klar.','„Willst du wirklich gewinnen?“ „Was denn sonst?“','sonst','colloquial'],
-['Was du heute kannst besorgen, das verschiebe nicht auf morgen','don’t put off until tomorrow what you can do today','Erledige es lieber gleich.','„Ich räume morgen auf.“ „Was du heute kannst besorgen, das verschiebe nicht auf morgen!“','verschiebe','proverb'],
+['Was du heute kannst besorgen, das verschiebe nicht auf morgen','don’t put off until tomorrow what you can do today','Was du heute besorgen kannst, solltest du nicht auf morgen verschieben.','„Ich räume morgen auf.“ „Was du heute kannst besorgen, das verschiebe nicht auf morgen!“','verschiebe','proverb; everyday word order would be „besorgen kannst“, but the old order keeps the rhyme with „morgen“'],
 ['Man sagte mir, dass …','I was told that …','Ich habe gehört, dass …','Man sagte mir, dass Sie mir helfen können.','sagte','formal'],
 ['Schon gut.','It’s all right. Never mind.','Kein Problem, vergiss es.','„Tut mir wirklich leid!“ „Schon gut.“','gut','colloquial'],
 ['Eben!','Exactly! That’s my point.','Genau, das sage ich ja.','„Dann kommen wir ja zu spät.“ „Eben!“','Eben','colloquial'],

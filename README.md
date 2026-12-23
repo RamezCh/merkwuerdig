@@ -36,6 +36,12 @@ Cards are stored in your browser only. Use **Back up to a file** now and then: c
 
 The mouth drawings are schematic. They show the right place and lip shape, not exact measurements, and no phonetician has checked them.
 
+## Licence
+
+Free for personal, educational and other non-commercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). Commercial use is not allowed without permission.
+
+This covers the app itself: its code, drawings and exercises. Dictionary text from Wiktionary stays under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/), and each photo and recording keeps its own licence.
+
 ## Files
 
 `js/wiktionary.js` reads entries, `js/mouth.js` holds the sounds and drawings, `js/lab.js` the word lab's content, `js/scenes.js` its drawings, `js/bench.js` how it behaves, `js/phrases.js` the starter phrases, `js/store.js` saves cards, `js/app.js` is the interface. Plain scripts, no build step.
