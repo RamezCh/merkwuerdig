@@ -14,19 +14,22 @@ The online version can be installed as an app on a phone or computer and then op
 ## What it does
 
 - **Words:** type a German or English word and the card fills itself: article, forms, IPA, a human recording, meanings, examples, idioms and, where there is one, a photo. Blue is *der*, red is *die*, green is *das*.
+- **Starter words:** eight topics with ten everyday words each, with a sentence and its translation.
 - **Say it:** side and front view of the mouth for every sound, and the whole word in motion. Record yourself and compare; the recording never leaves your browser.
 - **Redewendungen:** what the words say next to what they mean, with your own pictures and a plain version.
 - **Phrases:** 30 to start with, each with plain German, tone and an example. Paste a list to add your own.
 - **Import with an AI:** open a subtitle file or paste lines, copy the ready-made request into Claude, ChatGPT or another assistant, and paste its answer back. The app finds the cards, shows a preview, checks single words against Wiktionary and draws the pictures the AI describes. No key needed.
 - **Word lab:** drag beginnings and endings onto words and watch the result. Missions, free play and a table of what you have discovered. Unknown mixes can be checked in Wiktionary. Plus two drag games: where a prefix goes in a sentence, and der/die/das.
 - **Tap to look up:** tap any word in a phrase, example or definition to see what it means and turn it into a card, with that sentence as its first example.
-- **Review:** spaced repetition, with typing, listening, gaps and articles. One wrong letter gets a second try. A word you know returns after 1, 3, 7, 16, 35 and 90 days. A miss returns tomorrow.
+- **Review:** spaced repetition. A new card is shown first, then asked: meaning, gaps, articles, word order, typing, listening. You meet 10 new cards a day (change it at the bottom of the Words page). One wrong letter gets a second try. A word you know returns after 1, 3, 7, 16, 35 and 90 days. A miss returns tomorrow and drops two steps. Cards you miss three times ask you for a memory trick and appear under **Difficult**.
+- **Links out:** hear a word in real videos on [YouGlish](https://youglish.com), or open a sentence in Google Translate. Nothing is sent until you click.
+- **Share to the app:** on Android, once installed, share text from any app to Merkwürdig and tap its words.
 - **Check my grammar:** checks your sentence or a card's examples with [LanguageTool](https://languagetool.org). The text is sent there only when you press the button.
 - **Your own AI, optional:** copy a prompt into any assistant and paste the answer back. AI text is marked.
 
 ## Your data
 
-Cards are stored in your browser only. Use **Back up to a file** now and then: clearing browser data deletes them. The online version and a copy on your computer keep separate cards. To move them, back up in one and choose **Restore** in the other.
+Cards are stored in your browser only. Use **Back up to a file** now and then: clearing browser data deletes them. Every device and browser keeps its own cards. To bring two together, save a backup on one (or use **Send to another device** on a phone) and choose **Restore or merge** on the other. For a card that exists on both, the newer text and the newer review progress win. Deleted cards are not tracked, so a card you deleted comes back if it is in the file.
 
 ## Sources
 
@@ -62,4 +65,4 @@ This covers the app itself: its code, drawings and exercises. Dictionary text fr
 
 ## Files
 
-`js/wiktionary.js` reads entries, `js/mouth.js` holds the sounds and drawings, `js/lab.js` the word lab's content, `js/scenes.js` its drawings, `js/bench.js` how it behaves, `js/phrases.js` the starter phrases, `js/import.js` the importer, `js/compose.js` drawings from descriptions, `js/store.js` saves cards, `js/app.js` is the interface. Plain scripts, no build step.
+`js/wiktionary.js` reads entries, `js/mouth.js` holds the sounds and drawings, `js/lab.js` the word lab's content, `js/scenes.js` its drawings, `js/bench.js` how it behaves, `js/phrases.js` the starter phrases, `js/sets.js` the starter words, `js/import.js` the importer, `js/compose.js` drawings from descriptions, `js/store.js` saves cards, `js/app.js` is the interface. Plain scripts, no build step.

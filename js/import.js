@@ -1,7 +1,10 @@
 // Import: subtitles or notes in, a prompt for any AI out, and its answer turned into cards.
 (() => {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), MAX = 24000;
-let api = {}, opt = {n: '10', level: 'C1', pics: true}; try { Object.assign(opt, JSON.parse(localStorage.germanlabImport || '{}')); } catch (e) {}
+let api = {}, opt = {n: '10', level: 'B1', pics: true};
+// People who used the app before it asked for a level keep the old default
+try { if (localStorage.germanlabSeeded && !localStorage.germanlabImport) opt.level = 'C1'; Object.assign(opt, JSON.parse(localStorage.germanlabImport || '{}')); localStorage.germanlabImport = JSON.stringify(opt); } catch (e) {}
+const level = v => { if (v) { opt.level = v; try { localStorage.germanlabImport = JSON.stringify(opt); } catch (e) {} } return opt.level; };
 const I = {text: '', file: '', lines: [], answer: '', list: null, problem: '', busy: false, note: ''};
 
 /* ---------- subtitles ---------- */
@@ -31,7 +34,7 @@ function prompt() {
   const cut = I.text.length > MAX, mat = I.text.slice(0, MAX).trim(), have = api.cards().map(c => c.word).slice(0, 150), S = JSON.parse(JSON.stringify(SAMPLE)); if (!opt.pics) S.cards.forEach(c => delete c.picture);
   return `I am learning German (level ${opt.level}) with a flashcard app. Make flashcards I can import.
 
-Choose the ${opt.n} most useful German words and phrases ${mat ? 'from the material at the end. If the material is only a topic, choose words and phrases for that topic.' : 'for everyday life at my level.'} Prefer idioms, fixed expressions and words that are worth learning at my level. Skip names and easy words.
+Choose the ${opt.n} most useful German words and phrases ${mat ? 'from the material at the end. If the material is only a topic, choose words and phrases for that topic.' : 'for everyday life at my level.'} ${/^A/.test(opt.level) ? 'Prefer common everyday words, with a few short fixed phrases. Skip names and idioms.' : 'Prefer idioms, fixed expressions and words that are worth learning at my level. Skip names and easy words.'}
 ${have.length ? `\nI already have these, so leave them out: ${have.join('; ')}\n` : ''}
 Reply with only one JSON object in a code block, no other text. This is the format:
 
@@ -88,7 +91,7 @@ function best(entries, x) {
   return [...entries].sort((a, b) => score(b) - score(a))[0];
 }
 async function make(x, i) {
-  const due = api.today() + Math.floor(i / 6), ex = x.example ? [{t: x.example, ai: true}] : [], memory = x.memory ? 'Memory trick (AI): ' + x.memory : '';
+  const due = api.today(), ex = x.example ? [{t: x.example, ai: true}] : [], memory = x.memory ? 'Memory trick (AI): ' + x.memory : '';
   if (x.type === 'phrase') return {...api.phrase(x.de), en: x.en ? [x.en] : [], means: x.plain ? [x.plain] : [], examples: ex, gap: x.gap, tone: x.tone, note: memory, ai: true, due, ...(x.scene ? {pic: {scene: x.scene}} : {})};
   const {entries} = await api.lookup(x.de), e = entries.length && best(entries, x); if (!e) return null;
   // Grammar, sound and meaning come from Wiktionary. The AI only adds the example, the trick and, if there is no photo, the drawing.
@@ -122,7 +125,7 @@ function view() {
   return `<div class="in imp"><div><h1>Import cards</h1><p class="soft">Collect lines or open a subtitle file, let any AI you already use turn them into cards, and paste its answer here.</p></div>
   <div class="cols"><section class="stack"><h2>1. What should the cards be about?</h2><textarea id="imat" data-i="text" rows="9" aria-label="Lines, notes or a topic" placeholder="Paste lines you collected, or write a topic, like: at the doctor">${esc(I.text)}</textarea>
    <div class="row"><button type="button" data-a="ifile">Open a subtitle file</button><button type="button" class="quiet" data-a="iplain">Save each line as a phrase, without AI</button></div>${I.file ? `<p class="small soft">${I.lines.length} lines from ${esc(I.file)}${I.text.length > MAX ? '. Only the first part fits into one request.' : ''}</p>` : '<p class="small soft">Works with .srt, .vtt, .ass and .txt. You can also drop the file on this page.</p>'}
-   <div class="optrow"><label for="n">Cards</label>${sel('n', ['5', '10', '15', '20', '30'], opt.n)}<label for="level">My level</label>${sel('level', ['A2', 'B1', 'B2', 'C1', 'C2'], opt.level)}<label class="tick"><input type="checkbox" id="pics" data-i="pics" ${opt.pics ? 'checked' : ''}> With drawings</label></div></section>
+   <div class="optrow"><label for="n">Cards</label>${sel('n', ['5', '10', '15', '20', '30'], opt.n)}<label for="level">My level</label>${sel('level', ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'], opt.level)}<label class="tick"><input type="checkbox" id="pics" data-i="pics" ${opt.pics ? 'checked' : ''}> With drawings</label></div></section>
   <section class="stack"><h2>2. Ask your AI</h2><p>Copy the request and send it to Claude, ChatGPT or any other assistant. It explains the format, so you don’t have to.</p><div class="row"><button type="button" class="main" data-a="icopy">Copy the request</button><a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">Open ChatGPT</a></div><details><summary>See the request</summary><textarea id="iprompt" readonly rows="8" aria-label="The request">${esc(prompt())}</textarea></details>
    <h2 style="margin-top:10px">3. Paste the answer</h2><textarea id="ians" data-i="answer" rows="5" aria-label="The answer from your AI" placeholder="Paste everything it wrote">${esc(I.answer)}</textarea><div><button type="button" class="main" data-a="iread">Find the cards</button></div>${I.problem ? `<p class="small st" role="alert">${esc(I.problem)}</p>` : ''}</section></div>
   ${preview()}${reader()}</div>`;
@@ -145,5 +148,5 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('dragover', e => { if (document.querySelector('.imp') && e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
 document.addEventListener('drop', e => { if (document.querySelector('.imp') && e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); readFile(e.dataTransfer.files[0]); } });
-window.Importer = {view, act, readFile, parse, subtitles, prompt, start: a => { api = a; }};
+window.Importer = {level, best, view, act, readFile, parse, subtitles, prompt, start: a => { api = a; }};
 })();

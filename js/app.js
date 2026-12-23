@@ -9,8 +9,18 @@ let cards = [], S = {snd: 0, tense: 'Präsens', idi: 0, pick: null, found: null,
 const card = () => cards.find(c => c.id === S.id);
 const kind = c => c.pos === 'noun' ? c.article : ['verb', 'adj', 'phrase'].includes(c.pos) ? c.pos : '';
 const isDue = c => (c.due ?? 0) <= today();
+const mem = (k, v) => { try { if (v === undefined) return localStorage['germanlab' + k]; localStorage['germanlab' + k] = v; } catch (e) {} };
+// Never shown in a review yet
+const isNew = c => !(c.reps || c.box || c.first);
+const starter = c => c.sample || PHRASES.some(p => p.id === c.id);
+const beginner = () => /^A/.test(Importer.level());
+let bonus = 0;
+const waiting = () => cards.filter(c => isDue(c) && isNew(c) && !(beginner() && starter(c) && c.pos === 'phrase')).sort((a, b) => !!starter(a) - !!starter(b) || a.due - b.due || (b.added || 0) - (a.added || 0));
+// Today's review: everything that is due, plus a limited number of new cards
+const todo = () => [...cards.filter(c => isDue(c) && !isNew(c)), ...waiting().slice(0, Math.max(0, +(mem('New') || 10) + bonus - cards.filter(c => c.first === today()).length))];
 let tt; let undo = null; const toast = (m, back) => { const t = $('#toast'); t.textContent = m; undo = back || null; if (back) { const b = document.createElement('button'); b.type = 'button'; b.dataset.a = 'undo'; b.textContent = 'Undo'; t.append(' ', b); } t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => { t.classList.remove('on'); undo = null; }, back ? 8000 : 3800); };
-const save = c => Store.put(c).catch(() => toast('Could not save. Your browser storage may be full or blocked.'));
+// "mod" is the last change to a card's content, "rev" the last answer. Restoring a backup uses them to keep the newer half of each.
+const save = (c, how) => { if (how === 'rev') c.rev = Date.now(); else if (how !== 'quiet') c.mod = Date.now(); return Store.put(c).catch(() => toast('Could not save. Your browser storage may be full or blocked.')); };
 const saveSoon = c => { clearTimeout(saves[c.id]); saves[c.id] = setTimeout(() => { delete saves[c.id]; save(c); }, 400); };
 addEventListener('pagehide', () => { for (const id in saves) { const c = cards.find(c => c.id === id); if (c) Store.put(c); } });
 const offline = 'Could not reach Wiktionary. Check your connection and try again.';
@@ -35,21 +45,34 @@ const marked = (c, t) => { const s = spot(c, t); return words(t, s && s[1]); };
 /* ---------- views ---------- */
 const deck = (list, name) => !list.length ? '' : `<section class="shelfset"><div class="head"><h2>${name}</h2><p class="soft">${list.length}</p></div><div class="deck ${name === 'Phrases' ? 'lines' : ''}">${list.map(c => `<a class="${kind(c)}" data-id="${esc(c.id)}" href="#word=${encodeURIComponent(c.id)}"><div class="thumb ${c.pos === 'phrase' && !c.pic ? 'text' : ''}" lang="de">${pic(c.pic, '') || esc(c.pos === 'phrase' ? c.word : c.word.slice(0, 2))}</div><div>${c.pos === 'phrase' && !c.pic ? '' : `<p class="name" lang="de">${title(c)}</p>`}<p class="soft">${esc((c.en || []).join(', '))}</p></div></a>`).join('')}</div></section>`;
 function home() {
-  const n = cards.filter(isDue).length, bk = backupAge();
+  const n = todo().length, bk = backupAge();
   return `<div class="in home"><div class="hometop"><div><h1>Which word today?</h1>
   <form class="line find" data-f="find"><input id="find" type="search" aria-label="Find a card or add a German or English word" aria-describedby="findhelp" placeholder="German or English" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(S.q || '')}"><button class="main" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Looking up' : 'Add'}</button></form>
   <div id="sugg" class="row" aria-live="polite"></div><p id="findhelp" class="soft small">Finds your own cards as you type. Press Add for a new word.</p>
   ${S.found ? `<div class="pickword"><p>${S.english ? `German for “${esc(S.english)}”:` : 'Which one do you mean?'}</p>${S.found.map((e, i) => `<button type="button" class="${kind(e)}" data-a="take" data-v="${i}"><span><b>${title(e)}</b> <span class="soft">${esc(e.kind)}</span><br>${esc((S.english && e.en.join(', ')) || e.means[0] || e.en.join(', '))}</span></button>`).join('')}</div>` : ''}
-  ${S.asphrase ? `<div class="pickword"><p>Wiktionary has no entry for “${esc(S.asphrase)}”.</p><div class="row"><button type="button" data-a="savephrase">Save it as a phrase</button></div></div>` : ''}
-  <p class="manylink"><a href="#import">Import many at once</a> <span class="soft">from subtitles, a list or an AI</span></p>
+  ${S.asphrase ? `<div class="pickword"><p class="long" lang="de">${words(S.asphrase)}</p><div class="row"><span class="soft">Tap a word to look it up, or</span><button type="button" data-a="savephrase">Save the whole line</button></div></div>` : ''}
+  <p class="manylink"><a href="#sets">Starter words</a> <span class="soft">by topic, or</span> <a href="#import">import your own</a> <span class="soft">from subtitles, a list or an AI</span></p>
   </div><aside class="todo ${n ? '' : 'none-due'}"><p class="count">${n}</p><p>${n === 1 ? 'card' : 'cards'} to review today</p>${n ? '<a class="btn main" href="#review">Start review</a>' : cards.length ? '<p class="small soft">You are up to date.</p>' : ''}</aside></div>
   ${bk >= 7 && cards.length > 5 ? `<div class="note"><p>Your cards exist only in this browser, and you have not saved a copy ${localStorage.germanlabBackup ? `for ${bk} days` : 'yet'}.</p><button type="button" data-a="backup">Back up now</button></div>` : ''}
-  ${helpView()}${cards.length > 8 ? `<div class="filter"><div class="row">${chips(['All', 'Due', 'Nouns', 'Verbs', 'Adjectives', 'Phrases'], S.show || 'All', 'show')}</div></div>` : ''}<p id="nohit" class="soft" hidden></p>
+  ${helpView()}${cards.length > 8 ? `<div class="filter"><div class="row">${chips(['All', 'Due', ...(cards.some(hard) ? ['Difficult'] : []), 'Nouns', 'Verbs', 'Adjectives', 'Phrases'], S.show || 'All', 'show')}</div></div>` : ''}<p id="nohit" class="soft" hidden></p>
   ${deck(cards.filter(c => c.pos !== 'phrase'), 'Words')}${deck(cards.filter(c => c.pos === 'phrase'), 'Phrases')}
-  <div class="foot row small"><span class="soft">${cards.length} ${cards.length === 1 ? 'card' : 'cards'}, ${n} to review. Saved only in this browser.</span><button type="button" class="quiet" data-a="backup">Back up to a file</button><button type="button" class="quiet" data-a="restore">Restore</button><button type="button" class="quiet" data-a="help">How it works</button>${S.install ? '<button type="button" data-a="install">Install as an app</button>' : ''}</div></div>`;
+  <div class="foot row small"><span class="soft">${cards.length} ${cards.length === 1 ? 'card' : 'cards'}, ${n} to review. Saved only in this browser.</span><button type="button" class="quiet" data-a="backup">Back up to a file</button>${canSend() ? '<button type="button" class="quiet" data-a="send">Send to another device</button>' : ''}<button type="button" class="quiet" data-a="restore">Restore or merge</button><button type="button" class="quiet" data-a="help">How it works</button><label>New cards a day <select id="newcards">${[5, 10, 20, 50].map(x => `<option ${x === +(mem('New') || 10) ? 'selected' : ''}>${x}</option>`).join('')}</select></label>${S.install ? '<button type="button" data-a="install">Install as an app</button>' : ''}</div></div>`;
 }
 // Shown until it is closed, or until you have added a few cards of your own
-const helpView = () => { let off; try { off = localStorage.germanlabHelp; } catch (e) {} if (!S.help && (off || cards.filter(c => !c.sample && !PHRASES.some(p => p.id === c.id)).length > 2)) return ''; return `<section class="help" aria-label="How it works"><ol><li><b>Add a word</b><p>Type it in German or English. Grammar, sound and a picture come by themselves.</p></li><li><b>Make it yours</b><p>Write one sentence about your own life. That is what makes it stick.</p></li><li><b>Review</b><p>Come back when cards are due. Each one waits longer the better you know it.</p></li></ol><button type="button" data-a="helpoff">Got it</button></section>`; };
+const helpView = () => { let off; try { off = localStorage.germanlabHelp; } catch (e) {} if (!S.help && (off || cards.filter(c => !c.sample && !PHRASES.some(p => p.id === c.id)).length > 2)) return ''; return `<section class="help" aria-label="How it works"><ol><li><b>Add a word</b><p>Type it in German or English. Grammar, sound and a picture come by themselves.</p></li><li><b>Make it yours</b><p>Write one sentence about your own life. That is what makes it stick.</p></li><li><b>Review</b><p>Come back when cards are due. Each one waits longer the better you know it.</p></li></ol><div class="stack"><p><b>How much German do you know?</b></p><div class="row">${LEVELS.map(([v, t]) => `<button type="button" data-a="level" data-v="${v}" aria-pressed="${!!mem('Level') && v === Importer.level()}">${t}</button>`).join('')}<button type="button" class="quiet" data-a="helpoff">Close</button></div></div></section>`; };
+const LEVELS = [['A1', 'I’m just starting'], ['A2', 'The basics'], ['B1', 'I get by'], ['C1', 'A lot']];
+const hard = c => (c.miss || 0) >= 3 && (c.box || 0) < 4;
+// Ready-made words by topic
+const inSet = w => { const [a, b] = w.de.includes(' ') ? w.de.split(' ') : ['', w.de]; return cards.some(c => c.word === b && (!a || c.article === a)); };
+const setsView = () => `<div class="in imp"><div><h1>Starter words</h1><p class="soft">Ten everyday words at a time, each with a sentence and its translation. You meet up to ${+(mem('New') || 10)} new cards a day, so one or two sets are plenty to begin with.</p></div><div class="sets">${SETS.map((s, i) => { const left = s.words.filter(w => !inSet(w)).length, me = S.busy === 'set' && S.set === i; return `<section class="stack"><h2>${s.name}</h2><p class="wordlist">${s.words.map(w => { const [a, b] = w.de.includes(' ') ? w.de.split(' ') : ['', w.de]; return `<span class="${a || kind({pos: /verb/i.test(s.name) ? 'verb' : 'adj'})}" lang="de">${a ? `<i>${a}</i> ` : ''}${esc(b)}</span>`; }).join(' ')}</p><div class="row">${left ? `<button type="button" class="${me ? 'main' : ''}" data-a="addset" data-v="${i}" ${S.busy ? 'disabled' : ''}>${me ? `Adding ${S.at} of ${left + S.at - 1}` : left === s.words.length ? 'Add these words' : `Add the other ${left}`}</button>` : '<span class="soft">You have all of these.</span>'}</div></section>`; }).join('')}</div>${cards.some(c => !starter(c)) ? '<div class="row"><a class="btn main" href="#review">Start review</a><a class="btn" href="#words">See your cards</a></div>' : ''}</div>`;
+async function addSet(i) {
+  if (S.busy) return; S.busy = 'set'; S.set = +i; S.at = 1; const list = SETS[i].words.filter(w => !inSet(w)), t = Date.now(); let n = 0, bad = 0; render();
+  for (const w of list) {
+    try { const {entries} = await Wikt.lookup(w.de), e = entries.length && Importer.best(entries, w); if (e) { const c = await build(e); c.en = w.en.replace(/^to /, '').replace(/, to /g, ', ').split(', '); c.examples = [{t: w.example, en: w.exen}, ...(c.examples || [])]; c.added = t - n; if (!c.pic && c.pos === 'noun') try { const l = await Wikt.lead(c.word); c.tried = true; if (l) c.pic = await keep(l); } catch (x) {} if (!cards.some(k => k.id === c.id)) { cards.unshift(c); await save(c); } n++; } else bad++; } catch (x) { bad++; }
+    S.at++; if (S.view === 'sets') render();
+  }
+  S.busy = ''; cards.sort((a, b) => (b.added || 0) - (a.added || 0)); render(); toast(bad ? `Added ${n}. ${bad} could not be loaded. Check your connection and try again.` : `Added ${n} words. They come up in your next review.`);
+}
 // Suggestions while typing
 let hintT, hintN = 0;
 function hint() {
@@ -67,8 +90,8 @@ async function english(q) {
 }
 function filterDeck() {
   const box = $('.deck') && app; if (!box || S.view !== 'words') return; const flat = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
-  const q = flat(S.q).replace(/^(der|die|das|to) /, '').trim(), k = S.show || 'All', want = {Nouns: 'noun', Verbs: 'verb', Adjectives: 'adj', Phrases: 'phrase'}[k]; let hits = 0;
-  app.querySelectorAll('.shelfset').forEach(sec => { let n = 0; sec.querySelectorAll('.deck a').forEach(a => { const c = cards.find(c => c.id === a.dataset.id), ok = c && (k === 'All' || (k === 'Due' ? isDue(c) : c.pos === want)) && (!q || flat([c.article, c.word, ...(c.en || []), ...(c.means || []), c.sent, c.note].join(' ')).includes(q)); a.hidden = !ok; if (ok) n++; }); sec.hidden = !n; sec.querySelector('.head .soft').textContent = n; hits += n; });
+  const q = flat(S.q).replace(/^(der|die|das|to) /, '').trim(), k = S.show || 'All', want = {Nouns: 'noun', Verbs: 'verb', Adjectives: 'adj', Phrases: 'phrase'}[k], due = new Set(k === 'Due' ? todo() : []); let hits = 0;
+  app.querySelectorAll('.shelfset').forEach(sec => { let n = 0; sec.querySelectorAll('.deck a').forEach(a => { const c = cards.find(c => c.id === a.dataset.id), ok = c && (k === 'All' || (k === 'Due' ? due.has(c) : k === 'Difficult' ? hard(c) : c.pos === want)) && (!q || flat([c.article, c.word, ...(c.en || []), ...(c.means || []), c.sent, c.note].join(' ')).includes(q)); a.hidden = !ok; if (ok) n++; }); sec.hidden = !n; sec.querySelector('.head .soft').textContent = n; hits += n; });
   const hp = $('.help'); if (hp) hp.hidden = !!q; const e = $('#nohit'); if (e) { e.hidden = hits > 0 || !!S.found; e.textContent = q ? `Not in your cards yet. Press Add to look up “${S.q.trim()}”.` : k === 'Due' ? 'Nothing is due today.' : 'No cards of this kind yet.'; }
 }
 function backupAge() { try { const t = +(localStorage.germanlabBackup || localStorage.germanlabStart || (localStorage.germanlabStart = Date.now())); return Math.floor((Date.now() - t) / 864e5); } catch (e) { return 0; } }
@@ -80,7 +103,7 @@ function picker(slot) {
 }
 const tapHint = '<p class="small soft">Tap any word to look it up.</p>';
 const exText = e => typeof e === 'string' ? e : e.t;
-const exList = c => `<ul class="quotes ex">${c.examples.map((e, i) => { const bad = S.exbad && S.exbad[i]; return `<li><div><p lang="de">${c.pos === 'phrase' ? words(exText(e)) : marked(c, exText(e))}${e.ai ? ' <span class="small soft">(AI, unchecked)</span>' : ''}</p>${bad ? `<p class="small warn">${esc(bad.map(m => `“${m.part}”: ${m.why}${m.fix.length ? ' Try: ' + m.fix.join(', ') : ''}`).join(' '))}</p>` : ''}</div><button type="button" class="quiet small" data-a="dropex" data-v="${i}" aria-label="Remove this example">Remove</button></li>`; }).join('')}</ul><div class="row"><button type="button" data-a="checkex" ${S.busy ? 'disabled' : ''}>${S.busy === 'ex' ? 'Checking' : 'Check these examples'}</button>${S.exbad && !Object.keys(S.exbad).length ? '<span class="small soft">Nothing found.</span>' : ''}</div>${c.src && c.pos !== 'phrase' ? '<p class="small soft">Volunteers write the Wiktionary examples, so a few contain mistakes.</p>' : ''}`;
+const exList = c => `<ul class="quotes ex">${c.examples.map((e, i) => { const bad = S.exbad && S.exbad[i]; return `<li><div><p lang="de">${c.pos === 'phrase' ? words(exText(e)) : marked(c, exText(e))}${e.ai ? ' <span class="small soft">(AI, unchecked)</span>' : ''}</p>${e.en ? `<p class="small soft">${esc(e.en)}</p>` : ''}${bad ? `<p class="small warn">${esc(bad.map(m => `“${m.part}”: ${m.why}${m.fix.length ? ' Try: ' + m.fix.join(', ') : ''}`).join(' '))}</p>` : ''}</div><button type="button" class="quiet small" data-a="dropex" data-v="${i}" aria-label="Remove this example">Remove</button></li>`; }).join('')}</ul><div class="row"><button type="button" data-a="checkex" ${S.busy ? 'disabled' : ''}>${S.busy === 'ex' ? 'Checking' : 'Check these examples'}</button>${S.exbad && !Object.keys(S.exbad).length ? '<span class="small soft">Nothing found.</span>' : ''}</div>${c.src && c.pos !== 'phrase' ? '<p class="small soft">Volunteers write the Wiktionary examples, so a few contain mistakes.</p>' : ''}`;
 // Result of the last grammar check on your own sentence
 const gram = () => !S.gram ? '' : `<div class="say gram" role="status">${S.gram.busy ? '<p>Checking…</p>' : S.gram.list.length ? S.gram.list.map((m, i) => `<div><p><b lang="de">${esc(m.part)}</b> <span lang="de">${esc(m.long)}</span></p>${m.fix.length ? `<div class="row" lang="de">${m.fix.map((f, n) => `<button type="button" data-a="fix" data-v="${i}:${n}">${esc(f)}</button>`).join('')}</div>` : ''}</div>`).join('') : '<p>No mistakes found. A checker can miss things, especially the right preposition.</p>'}</div>`;
 const aiNote = c => c.ai ? `<div class="in"><div class="note"><p>An AI wrote ${c.pos === 'phrase' ? 'this card' : 'the first example on this card'}, and nobody has checked it yet.</p><button type="button" data-a="checked">I checked it</button></div></div>` : '';
@@ -114,7 +137,7 @@ function wordView(c) {
   ${extras(c)}</article>`;
 }
 const extras = c => `<section class="sec" id="s-notes"><div class="in cols"><div class="stack"><h2>Notes</h2><textarea data-k="note" aria-label="Notes" rows="4" placeholder="A trick to remember it, where you heard it">${esc(c.note)}</textarea></div>
-  <div class="stack"><h2>Videos</h2><form class="line" data-f="link"><input id="link" aria-label="Video link" placeholder="Paste a YouTube link"><button>Add</button></form><ul class="links">${(c.links || []).map((u, i) => `<li><a href="${esc(web(u))}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?/, ''))}</a><button type="button" class="quiet" data-a="unlink" data-v="${i}">Remove</button></li>`).join('')}</ul></div></div></section>
+  <div class="stack"><h2>Videos</h2><form class="line" data-f="link"><input id="link" aria-label="Video link" placeholder="Paste a YouTube link"><button>Add</button></form>${c.pos !== 'phrase' || c.word.length < 40 ? `<p><a href="https://youglish.com/pronounce/${encodeURIComponent(c.word.replace(/[.!?…]+/g, '').trim())}/german" target="_blank" rel="noopener">Hear it in real videos</a> <span class="soft small">on YouGlish</span></p>` : ''}<ul class="links">${(c.links || []).map((u, i) => `<li><a href="${esc(web(u))}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?/, ''))}</a><button type="button" class="quiet" data-a="unlink" data-v="${i}">Remove</button></li>`).join('')}</ul></div></div></section>
   <section class="sec"><div class="in"><details><summary>Get more examples from your own AI</summary><div class="cols"><div class="stack"><p>Copy this into Claude, ChatGPT or any other assistant you already use. No key or login needed here.</p><textarea id="prompt" readonly rows="6">${esc(prompt(c))}</textarea><div><button type="button" data-a="copyprompt">Copy</button></div></div>
   <form class="stack" data-f="ai"><label for="ai">Then paste its answer</label><textarea id="ai" rows="6"></textarea><div><button class="main">Add to card</button></div></form></div></details>
   <div class="head"><div class="row">${beside(c)}</div><button type="button" class="quiet" data-a="delete">Delete this card</button></div></div></section>`;
@@ -205,7 +228,7 @@ async function findPics(q) {
 function fillArt(c) { if (c.pic || c.nopic) return false; const a = defaultArt(c); if (a && ART[a]) c.pic = {art: a}; return !!c.pic; }
 async function leadPic(c) {
   if (!c || c.pic || c.nopic || c.tried || c.pos !== 'noun') return;
-  try { const l = await Wikt.lead(c.word); c.tried = true; if (l && !c.pic) c.pic = await keep(l); await save(c); if (c.pic && card() === c && S.view === 'word' && !/TEXTAREA|INPUT/.test(document.activeElement.tagName)) render(); } catch (e) {}
+  try { const l = await Wikt.lead(c.word); c.tried = true; if (l && !c.pic) c.pic = await keep(l); await save(c, 'quiet'); if (c.pic && card() === c && S.view === 'word' && !/TEXTAREA|INPUT/.test(document.activeElement.tagName)) render(); } catch (e) {}
 }
 
 /* ---------- looking up a word inside a sentence ---------- */
@@ -213,7 +236,7 @@ let peek = null, peekFrom = null; const seen = {};
 function drawPeek() {
   const el = $('#peek'); el.hidden = !peek; if (!peek) return;
   const p = peek;
-  el.innerHTML = `<div class="peekin"><div class="head"><p class="small soft">Looking up „${esc(p.word)}“</p><button type="button" class="quiet" data-a="unpeek">Close</button></div>${p.busy ? '<p>Asking Wiktionary…</p>' : p.err ? `<p>${esc(p.err)}</p>` : p.list.length ? `<ul>${p.list.map((e, i) => { const old = cards.find(c => c.word === e.word && c.pos === e.pos && (c.sample || (c.means || [])[0] === e.means[0])); return `<li class="${kind(e)}"><div><p class="name" lang="de">${title(e)}</p><p>${esc((e.en || []).join(', '))}</p><p class="soft" lang="de">${esc((e.means[0] || '').slice(0, 150))}</p></div><div class="row"><button type="button" data-a="peekhear" data-v="${i}">Listen</button>${old ? `<a class="btn" href="#word=${encodeURIComponent(old.id)}">Open card</a>` : `<button type="button" class="main" data-a="peektake" data-v="${i}">Make a card</button>`}</div></li>`; }).join('')}</ul>${p.split ? `<p class="small soft">If the sentence also ends in a small word like auf, an or aus, the verb may be longer: try ${p.split.map(w => `<button type="button" class="w" data-a="peek" data-v="${esc(w)}">${esc(w)}</button>`).join(', ')}.</p>` : ''}` : '<p>Wiktionary has no entry for this form.</p>'}</div>`;
+  el.innerHTML = `<div class="peekin"><div class="head"><p class="small soft">Looking up „${esc(p.word)}“</p><button type="button" class="quiet" data-a="unpeek">Close</button></div>${p.busy ? '<p>Asking Wiktionary…</p>' : p.err ? `<p>${esc(p.err)}</p>` : p.list.length ? `<ul>${p.list.map((e, i) => { const old = cards.find(c => c.word === e.word && c.pos === e.pos && (c.sample || (c.means || [])[0] === e.means[0])); return `<li class="${kind(e)}"><div><p class="name" lang="de">${title(e)}</p><p>${esc((e.en || []).join(', '))}</p><p class="soft" lang="de">${esc((e.means[0] || '').slice(0, 150))}</p></div><div class="row"><button type="button" data-a="peekhear" data-v="${i}">Listen</button>${old ? `<a class="btn" href="#word=${encodeURIComponent(old.id)}">Open card</a>` : `<button type="button" class="main" data-a="peektake" data-v="${i}">Make a card</button>`}</div></li>`; }).join('')}</ul>${p.split ? `<p class="small soft">If the sentence also ends in a small word like auf, an or aus, the verb may be longer: try ${p.split.map(w => `<button type="button" class="w" data-a="peek" data-v="${esc(w)}">${esc(w)}</button>`).join(', ')}.</p>` : ''}` : '<p>Wiktionary has no entry for this form.</p>'}${p.sentence.trim().split(/\s+/).length > 2 ? `<p class="small"><a href="https://translate.google.com/?sl=de&tl=en&op=translate&text=${encodeURIComponent(p.sentence.trim())}" target="_blank" rel="noopener">Translate the whole sentence</a> <span class="soft">in Google Translate</span></p>` : ''}</div>`;
 }
 async function openPeek(word, sentence, from, start) {
   const mine = peek = {word, sentence, busy: true, list: []}; if (from) peekFrom = from; drawPeek();
@@ -235,17 +258,18 @@ async function find(q) {
   S.q = q; S.found = S.asphrase = S.english = null; S.busy = 'find'; hintN++; render();
   try {
     const {entries} = await Wikt.lookup(q); S.busy = '';
+    const mineToo = cards.find(c => c.word.toLowerCase() === bare); if (!entries.length && mineToo) return go(mineToo);
     if (!entries.length) { if (/^[a-z][a-z' -]+$/i.test(q)) { const l = await Wikt.fromEnglish(q).catch(() => []); if (l.length) { S.found = l; S.english = q; return render(); } } if (/\s/.test(q)) S.asphrase = q; else toast(`Wiktionary has no German entry for “${q}”. Check the spelling.`); return render(); }
     if (entries.length === 1) return take(entries[0]);
     const have = cards.filter(c => c.word.toLowerCase() === bare); if (have.length && have.length >= entries.length) return go(have[0]);
     S.found = entries.slice(0, 6); render();
-  } catch (e) { S.busy = ''; toast(offline); render(); }
+  } catch (e) { S.busy = ''; const m = cards.find(c => c.word.toLowerCase() === bare); if (m) return go(m); toast(offline); render(); }
 }
 async function take(e) {
   const id = `${e.word}|${e.pos}|${e.means[0] || ''}`, old = cards.find(c => c.id === id || (c.sample && c.word === e.word && c.pos === e.pos));
   if (old) return go(old);
   S.busy = 'find'; render(); const c = await build(e);
-  cards.unshift(c); S.busy = ''; S.found = null; S.q = ''; await save(c); go(c);
+  cards.unshift(c); S.busy = ''; S.found = null; S.q = ''; await save(c); try { navigator.storage.persist(); } catch (x) {} go(c);
 }
 // Completes a Wiktionary entry with its verb table and a picture: a photo if there is one, then the given drawing, then one of ours
 async function build(e, scene) {
@@ -258,14 +282,14 @@ const newPhrase = (word, ex) => ({id: 'phrase|' + word, word, pos: 'phrase', kin
 function addMany(text) {
   let n = 0, last; for (const l of text.split('\n')) {
     const [w, ex] = l.replace(/\([^()]*\)/g, ' ').split(/->|→/).map(x => x.replace(/\s+/g, ' ').trim()); if (!w) continue;
-    const c = newPhrase(w, ex); if (cards.some(k => k.id === c.id)) continue; c.due = today() + Math.floor(n / 6); c.added -= n; cards.push(c); save(c); last = c; n++;
+    const c = newPhrase(w, ex); if (cards.some(k => k.id === c.id)) continue; c.added -= n; cards.push(c); save(c); last = c; n++;
   }
   cards.sort((a, b) => (b.added || 0) - (a.added || 0)); render(); toast(n ? `Added ${n} ${n === 1 ? 'phrase' : 'phrases'}. Open one to write what it means.` : 'Nothing new to add.');
 }
 const go = c => { S.busy = ''; S.found = null; S.q = ''; const h = '#word=' + encodeURIComponent(c.id); if (location.hash === h) route(); else location.hash = h; };
 
 /* ---------- optional AI help, by copy and paste ---------- */
-const prompt = c => { const i = (c.idioms || [])[S.idi]; return `I am learning German at an advanced level. The ${c.pos === 'phrase' ? 'phrase' : 'word'} is "${c.pos === 'noun' && c.article ? c.article + ' ' : ''}${c.word}"${c.en && c.en.length ? ` (${c.en.join(', ')})` : ''}.${c.sent ? `\nMy own sentence: "${c.sent}"` : ''}${i ? `\nThe idiom: "${i.text}"` : ''}
+const prompt = c => { const i = (c.idioms || [])[S.idi]; return `I am learning German at level ${Importer.level()}. The ${c.pos === 'phrase' ? 'phrase' : 'word'} is "${c.pos === 'noun' && c.article ? c.article + ' ' : ''}${c.word}"${c.en && c.en.length ? ` (${c.en.join(', ')})` : ''}.${c.sent ? `\nMy own sentence: "${c.sent}"` : ''}${i ? `\nThe idiom: "${i.text}"` : ''}
 Reply with only this JSON, nothing else:
 {"examples": ["three short, natural sentences in different situations"], "correction": "my sentence corrected, or empty if it is already right", "memory": "one short trick to remember it"${c.pos === 'phrase' ? ', "english": "what the phrase means in English", "plain": "the same thing in simple German"' : ''}${i ? ', "idiom_example": "a sentence using the idiom", "idiom_plain": "the same sentence without the idiom"' : ''}${c.pic ? '' : ', "picture": {"background": "blue", "items": [{"thing": "dog", "at": 30, "on": "ground", "size": "big"}, {"text": "Hallo", "at": 70, "on": "sky"}]}'}}${c.pic ? '' : `\nThe picture shows the meaning with 2 to 5 items. "at" is 0 to 100 from left to right, "on" is ground, middle or sky, "size" is small, medium or big, "background" is ${Compose.backgrounds.join(', ')}. "thing" must be one of: ${Compose.things.join(', ')}.`}`; };
 function addAI(text) {
@@ -293,32 +317,42 @@ function question(c) {
     if (t) return {pic: c.pic, ask: t.replace(new RegExp(`(?<!\\p{L})${gap}(?!\\p{L})`, 'u'), '____'), hint: en || 'Fill the gap', ans: gap, de: 1};
     return {ask: en || c.word, hint: 'Type the phrase', ans: c.word};
   }
-  const T = [], s = spot(c, c.sent), n = c.reps || 0;
-  if (s) T.push({ask: `${s[0]}____${s[2]}`, hint: `${c.word}${c.en && c.en.length ? ', ' + c.en.join(', ') : ''}`, ans: s[1], de: 1});
-  if (c.pic || (c.en && c.en.length)) T.push({pic: c.pic, ask: c.en && c.en.length ? c.en.join(', ') : 'Which word is this?', hint: 'Type the German word', ans: c.word});
+  const T = [], n = c.reps || 0, en = (c.en || []).join(', ');
+  // The first question on a new word only asks you to recognise it
+  if (!n && en) { const o = [...new Set(mix(cards.filter(k => k !== c && k.pos === c.pos && k.en && k.en.length)).concat(mix(cards.filter(k => k.pos !== c.pos && k.pos !== 'phrase' && k.en && k.en.length))).map(k => k.en.join(', ')))].filter(x => !x.split(', ').some(w => en.split(', ').includes(w))).slice(0, 2); if (o.length === 2) return {ask: `${c.article ? c.article + ' ' : ''}${c.word}`, hint: 'What does it mean?', ans: en, opts: [en, ...o].sort(), de: 1, plain: 1}; }
+  const lines = [c.sent && {t: c.sent}, ...(c.examples || []).map(e => typeof e === 'string' ? {t: e} : e)].filter(e => e && e.t.length < 90), line = lines.find(e => spot(c, e.t)), s = line && spot(c, line.t);
+  if (s) T.push({ask: `${s[0]}____${s[2]}`, hint: `${line.en ? line.en + ' ' : ''}(${c.word}${en && !line.en ? ', ' + en : ''})`, ans: s[1], de: 1, full: line.t});
   if (c.pos === 'noun' && c.article && !c.pluralOnly) T.push({ask: `____ ${c.word}`, hint: 'Pick the article', ans: c.article, opts: ['der', 'die', 'das'], de: 1});
+  const ord = lines.find(e => { const w = e.t.trim().split(/\s+/); return w.length > 3 && w.length < 10 && !/[.!?:;–„“"].+/.test(e.t.trim().slice(0, -1)) && new Set(w).size === w.length; });
+  if (ord) { const w = ord.t.trim().replace(/[.!?]+$/, '').split(/\s+/); let m = mix(w.slice(1)); if (m.join() === w.slice(1).join()) m.reverse(); T.push({ask: ord.en || `Make a sentence with „${c.word}“`, hint: 'Tap the words in the right order', ans: w.join(' '), tiles: m, first: w[0], full: ord.t}); }
+  if (c.pic || (c.en && c.en.length)) T.push({pic: c.pic, ask: c.en && c.en.length ? c.en.join(', ') : 'Which word is this?', hint: 'Type the German word', ans: c.word});
   if (c.forms && c.forms['Präteritum']) T.push({ask: `Gestern: ich ____`, hint: `${c.word}, Präteritum`, ans: c.forms['Präteritum'][0], de: 1});
   if (c.forms && c.forms.Perfekt) T.push({ask: 'Heute: sie (she) ____', hint: `${c.word}, Perfekt (two words)`, ans: c.forms.Perfekt[2], de: 1});
   if (c.audio) T.push({ear: 1, ask: 'Listen, then type what you hear', hint: 'Recording from Wiktionary', ans: c.word});
   const id = (c.idioms || []).find(i => i.loaded && i.mean);
   if (id) { const o = cards.flatMap(k => k.idioms || []).filter(i => i.loaded && i.mean && i.text !== id.text).map(i => cut(i.mean)); T.push({ask: `„${id.text}“`, hint: 'What does it mean?', ans: cut(id.mean), opts: [...new Set([...o, ...FALL])].slice(0, 2).concat(cut(id.mean)).sort(), de: 1}); }
-  return T.length ? T[n % T.length] : {ask: c.means && c.means[0] ? cut(c.means[0]) : c.word, hint: 'Type the German word', ans: c.word, de: 1};
+  return T.length ? T[Math.max(0, n - 1) % T.length] : {ask: c.means && c.means[0] ? cut(c.means[0]) : c.word, hint: 'Type the German word', ans: c.word, de: 1};
 }
-function startReview(all) { const ids = cards.filter(c => all || isDue(c)).map(c => c.id).sort(() => Math.random() - .5).slice(0, 20); R = {ids, total: ids.length, done: 0, missed: new Set()}; ask(); }
-function ask() { const c = cards.find(c => c.id === R.ids[0]); R.q = c && question(c); R.said = null; }
+const mix = l => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function startReview(all) { const ids = mix(all ? cards.filter(c => !isNew(c) || !starter(c)) : todo()).slice(0, 20).map(c => c.id); R = {ids, total: ids.length, done: 0, missed: new Set()}; ask(); }
+function ask() { const c = cards.find(c => c.id === R.ids[0]); R.said = null; R.order = []; R.intro = c && isNew(c) ? c : null; R.q = c && !R.intro ? question(c) : null; if (R.intro && !muted()) hear(c, 1); }
+const muted = () => mem('Mute') === '1';
+// A new card is shown first and asked a few cards later
+function met() { const c = R.intro; if (!c) return; c.first = today(); save(c, 'rev'); R.ids.shift(); R.ids.splice(Math.min(3, R.ids.length), 0, c.id); nextCard(); }
+function nextCard() { ask(); render(); scrollTo(0, 0); const i = $('#ans') || $('[data-a=met]'); if (i) i.focus({preventScroll: true}); if (R.q && R.q.ear) act.ear(); }
 const norm = x => x.trim().toLowerCase().replace(/[.!?…]+$/, '').replace(/\s+/g, ' ');
 const loose = x => norm(x).replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
 // Number of single-letter changes between two words, a swap of neighbours counting as one
 function apart(a, b) { const d = Array.from({length: a.length + 1}, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) { d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] !== b[j-1])); if (i > 1 && j > 1 && a[i-1] === b[j-2] && a[i-2] === b[j-1]) d[i][j] = Math.min(d[i][j], d[i-2][j-2] + 1); } return d[a.length][b.length]; }
-function answer(v) {
-  if (!v.trim() || R.said) return; const c = cards.find(c => c.id === R.ids[0]), goals = [R.q.ans, ...(c.pos === 'noun' && R.q.ans === c.word ? [c.article + ' ' + c.word] : [])];
+function answer(v, skip) {
+  if ((!v.trim() && !skip) || R.said) return; const c = cards.find(c => c.id === R.ids[0]), goals = [R.q.ans, ...(c.pos === 'noun' && R.q.ans === c.word ? [c.article + ' ' + c.word] : [])];
   let ok = goals.some(g => norm(v) === norm(g)); const spelled = ok || !goals.some(g => loose(v) === loose(g)); if (!spelled) ok = true;
   // One slip in a longer word gets a second try before it counts as wrong
-  if (!ok && !R.q.opts && !R.q.near && goals.some(g => g.length > 4 && apart(loose(v), loose(g)) === 1)) { R.q.near = v; render(); const i = $('#ans'); if (i) { i.value = v; i.focus(); } return; }
-  R.undo = {id: c.id, box: c.box, due: c.due, reps: c.reps, missed: R.missed.has(c.id)}; R.said = {v, ok, spelled};
+  if (!ok && !skip && !R.q.opts && !R.q.tiles && !R.q.near && goals.some(g => g.length > 4 && apart(loose(v), loose(g)) === 1)) { R.q.near = v; render(); const i = $('#ans'); if (i) { i.value = v; i.focus(); } return; }
+  R.undo = {id: c.id, box: c.box, due: c.due, reps: c.reps, missed: R.missed.has(c.id), miss: c.miss}; R.said = {v, ok, spelled};
   R.ids.shift(); c.reps = (c.reps || 0) + 1;
-  if (ok) pass(c); else { R.missed.add(c.id); c.box = 1; c.due = today() + 1; c.reps--; R.ids.push(c.id); }
-  R.last = c; save(c); countDay(); render(); const n = $('[data-a=revnext]'); if (n) n.focus();
+  if (ok) pass(c); else { R.missed.add(c.id); c.box = Math.max(1, (c.box || 0) - 2); c.due = today() + 1; c.reps--; c.miss = (c.miss || 0) + 1; R.ids.push(c.id); }
+  R.last = c; save(c, 'rev'); if (!muted()) hear(c, 1); countDay(); render(); const n = $('[data-a=revnext]'); if (n) n.focus();
 }
 // How many cards you answered on each day
 const days = () => { try { return JSON.parse(localStorage.germanlabDays || '{}'); } catch (e) { return {}; } };
@@ -326,30 +360,48 @@ function countDay() { const d = days(), t = today(); d[t] = (d[t] || 0) + 1; for
 function week() { const d = days(), t = today(), l = [6, 5, 4, 3, 2, 1, 0].map(n => ({n: d[t - n] || 0, day: new Date(Date.now() - n * 864e5).toLocaleDateString('en', {weekday: 'short'})})), max = Math.max(...l.map(x => x.n)); return max ? `<div class="week" role="img" aria-label="Answers in the last seven days: ${l.map(x => x.day + ' ' + x.n).join(', ')}">${l.map(x => `<div><b>${x.n || ''}</b><i style="height:${Math.max(4, x.n / max * 64)}px"></i><span>${x.day}</span></div>`).join('')}</div>` : ''; }
 function pass(c) { R.done++; if (!R.missed.has(c.id) && isDue(c)) { c.box = Math.min((c.box || 0) + 1, WAIT.length - 1); c.due = today() + WAIT[c.box]; } }
 // "I was right": puts the card back as it was and counts the answer
-function overrule() { const u = R.undo, c = R.last; if (!u || !R.said || R.said.ok) return; Object.assign(c, {box: u.box, due: u.due, reps: (u.reps || 0) + 1}); if (!u.missed) R.missed.delete(c.id); R.ids.splice(R.ids.lastIndexOf(c.id), 1); R.said = {...R.said, ok: true, spelled: true, mine: true}; pass(c); save(c); render(); const n = $('[data-a=revnext]'); if (n) n.focus(); }
+function overrule() { const u = R.undo, c = R.last; if (!u || !R.said || R.said.ok) return; Object.assign(c, {box: u.box, due: u.due, reps: (u.reps || 0) + 1, miss: u.miss}); if (!u.missed) R.missed.delete(c.id); R.ids.splice(R.ids.lastIndexOf(c.id), 1); R.said = {...R.said, ok: true, spelled: true, mine: true}; pass(c); save(c, 'rev'); render(); const n = $('[data-a=revnext]'); if (n) n.focus(); }
 const back = c => { const d = c.due - today(); return d < 1 ? '' : d === 1 ? 'Back tomorrow.' : `Back in ${d} days.`; };
 function reviewView() {
   if (!cards.length) return '<div class="rev"><h1>Nothing to review yet</h1><p>Add your first word, then come back.</p><div><a class="btn main" href="#words">Add a word</a></div></div>';
   if (!R) startReview(false);
-  if (!R.total) { const d = Math.min(...cards.map(c => c.due)) - today(); return `<div class="rev"><h1>All caught up</h1><p>Your next word is due ${d === 1 ? 'tomorrow' : `in ${d} days`}.</p><div><button type="button" class="main" data-a="extra">Practise anyway</button></div>${week()}</div>`; }
-  const bar = `<div class="meter"><span style="width:${R.done / R.total * 100}%"></span></div>`;
-  if (!R.q) return `<div class="rev">${bar}<h1>Done for now</h1><p>${R.total} ${R.total === 1 ? 'card' : 'cards'} reviewed${R.missed.size ? `, ${R.missed.size} coming back tomorrow` : ', all right the first time'}.</p>${R.missed.size ? `<div><h2>Worth another look</h2><ul class="quotes">${[...R.missed].map(id => cards.find(c => c.id === id)).filter(Boolean).map(c => `<li><a href="#word=${encodeURIComponent(c.id)}" lang="de">${esc((c.article ? c.article + ' ' : '') + c.word)}</a> <span class="soft">${esc((c.en || []).join(', '))}</span></li>`).join('')}</ul></div>` : ''}<div class="row"><a class="btn main" href="#words">Back to words</a><button type="button" data-a="extra">Another round</button></div>${week()}</div>`;
+  const left = todo().length, more = left ? `<button type="button" class="main" data-a="goon">Keep going, ${left} left</button>` : waiting().length ? '<button type="button" data-a="moreNew">Meet 5 more new cards</button>' : '';
+  if (!R.total) { const l = cards.filter(c => !isNew(c)).map(c => c.due), d = l.length ? Math.max(1, Math.min(...l) - today()) : 0; return `<div class="rev"><h1>All caught up</h1><p>${more ? 'You have met your new cards for today.' : ''} ${d ? `Your next review is ${d === 1 ? 'tomorrow' : `in ${d} days`}.` : ''}</p><div class="row">${more || '<a class="btn main" href="#sets">Find new words</a>'}${l.length ? '<button type="button" data-a="extra">Practise anyway</button>' : ''}</div>${week()}</div>`; }
+  const bar = `<div class="bar"><div class="meter" role="img" aria-label="${R.done} of ${R.total} done"><span style="width:${R.done / R.total * 100}%"></span></div><span class="soft small">${R.done} of ${R.total}</span><button type="button" class="quiet small" data-a="mute" aria-pressed="false">${muted() ? 'Turn sound on' : 'Turn sound off'}</button></div>`.replace(' aria-pressed="false"', '');
+  if (R.intro) { const c = R.intro, e = (c.examples || []).map(x => typeof x === 'string' ? {t: x} : x).find(x => x.t.length < 110); return `<div class="rev ${kind(c)}">${bar}<p class="soft"><b>New card.</b> Have a look and a listen. It comes back as a question in a moment.</p>${c.pic ? `<div class="pic">${pic(c.pic, '')}</div>` : ''}<div><h1 class="newword" lang="de">${title(c)}</h1><p style="font-size:20px;margin-top:6px">${esc((c.en || []).join(', ') || (c.means || [])[0])}</p></div>${e ? `<div><p lang="de" style="font-size:20px">${c.pos === 'phrase' ? words(e.t) : marked(c, e.t)}</p>${e.en ? `<p class="soft">${esc(e.en)}</p>` : ''}</div>` : ''}
+  <div><label class="small soft" for="rsent">Your own sentence, if one comes to mind</label><textarea id="rsent" data-r="sent" lang="de" rows="1">${esc(c.sent)}</textarea></div><div class="row"><button type="button" class="main" data-a="met">Got it</button><button type="button" data-a="introhear">Listen again</button><a class="btn" href="#word=${encodeURIComponent(c.id)}">Open card</a></div></div>`; }
+  if (!R.q) return `<div class="rev">${bar}<h1>Done for now</h1><p>${R.total} ${R.total === 1 ? 'card' : 'cards'} reviewed${R.missed.size ? `, ${R.missed.size} coming back tomorrow` : ', all right the first time'}.</p>${R.missed.size ? `<div><h2>Worth another look</h2><ul class="quotes">${[...R.missed].map(id => cards.find(c => c.id === id)).filter(Boolean).map(c => `<li><a href="#word=${encodeURIComponent(c.id)}" lang="de">${esc((c.article ? c.article + ' ' : '') + c.word)}</a> <span class="soft">${esc((c.en || []).join(', '))}</span></li>`).join('')}</ul></div>` : ''}<div class="row"><a class="btn ${left ? '' : 'main'}" href="#words">Back to words</a>${more || '<button type="button" data-a="extra">Another round</button>'}</div>${week()}</div>`;
   const q = R.q, a = R.said, c = a ? R.last : null;
   return `<div class="rev">${bar}${q.pic ? `<div class="pic">${pic(q.pic, '')}</div>` : ''}<div><p class="ask" ${q.de ? 'lang="de"' : ''}>${esc(q.ask)}</p><p class="soft">${esc(q.hint)}</p>${q.ear && !a ? '<div class="row" style="margin-top:14px"><button type="button" class="main" data-a="ear">Play</button><button type="button" data-a="earslow">Slowly</button></div>' : ''}</div>
-  ${q.near && !a ? '<p role="status"><b>Almost.</b> One letter is off. Try once more.</p>' : ''}${q.opts ? `<div class="opts" lang="de">${q.opts.map((o, n) => `<button type="button" data-a="choose" data-v="${esc(o)}" data-n="${n + 1}" ${a ? 'disabled' : ''} class="${a && o === q.ans ? 'right' : a && o === a.v ? 'wrong' : ''}">${esc(o)}</button>`).join('')}</div>` : a ? '' : `<form class="stack" data-f="answer"><div class="line"><input id="ans" lang="de" aria-label="Your answer" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="main">Check</button></div><div class="row umlaut">${['ä', 'ö', 'ü', 'ß'].map(k => `<button type="button" data-a="key" data-v="${k}">${k}</button>`).join('')}</div></form>`}
-  <div role="status">${a ? `<div class="say"><b>${a.ok ? 'Correct' : 'Not yet'}: <span lang="de">${esc(q.ans)}</span></b>${a.ok ? `<p class="soft">${a.spelled ? '' : 'Mind the spelling with ä, ö, ü or ß. '}${R.missed.has(c.id) ? 'Back tomorrow.' : back(c)}</p>` : `<p>You ${q.opts ? 'chose' : 'wrote'} “${esc(a.v)}”. This card comes back in a moment.</p>`}</div>` : ''}</div>
-  ${a ? `<div class="row"><button type="button" class="main" data-a="revnext">Next</button><button type="button" data-a="revhear">Listen</button>${a.ok || q.opts ? '' : '<button type="button" data-a="overrule">I was right</button>'}<a class="btn" href="#word=${encodeURIComponent(c.id)}">Open card</a></div>` : ''}</div>`;
+  ${q.near && !a ? '<p role="status"><b>Almost.</b> One letter is off. Try once more.</p>' : ''}${q.opts ? `<div class="opts" lang="de">${q.opts.map((o, n) => `<button type="button" data-a="choose" data-v="${esc(o)}" data-n="${n + 1}" ${a ? 'disabled' : ''} class="${/^(der|die|das)$/.test(o) ? o + ' art ' : ''}${a && o === q.ans ? 'right' : a && o === a.v ? 'wrong' : ''}">${esc(o)}</button>`).join('')}</div>` : q.tiles ? (a ? '' : `<div class="stack"><p class="built" lang="de"><b>${esc(q.first)}</b>${R.order.map((i, n) => `<button type="button" data-a="untile" data-v="${n}" aria-label="Take back ${esc(q.tiles[i])}">${esc(q.tiles[i])}</button>`).join('')}</p><div class="row pool" lang="de">${q.tiles.map((w, i) => `<button type="button" data-a="tile" data-v="${i}" ${R.order.includes(i) ? 'disabled' : ''}>${esc(w)}</button>`).join('')}</div><div class="row"><button type="button" class="main" data-a="order" ${R.order.length < q.tiles.length ? 'disabled' : ''}>Check</button><button type="button" class="quiet" data-a="giveup">I don’t know</button></div></div>`) : a ? '' : `<form class="stack" data-f="answer"><div class="line"><input id="ans" lang="de" aria-label="Your answer" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="main">Check</button></div><div class="row umlaut">${['ä', 'ö', 'ü', 'ß'].map(k => `<button type="button" data-a="key" data-v="${k}">${k}</button>`).join('')}<button type="button" class="quiet" data-a="giveup">I don’t know</button></div></form>`}
+  <div role="status">${a ? `<div class="say"><b>${a.ok ? 'Correct' : 'Not yet'}: <span lang="de">${esc(q.ans === c.word && c.article ? c.article + ' ' + c.word : q.ans)}</span></b>${a.ok ? `<p class="soft">${a.spelled ? '' : 'Mind the spelling with ä, ö, ü or ß. '}${R.missed.has(c.id) ? 'Back tomorrow.' : back(c)}</p>` : `<p>${a.v ? `You ${q.opts ? 'chose' : 'wrote'} “${esc(a.v)}”. ` : ''}This card comes back in a moment.</p>`}${q.full && !q.tiles ? `<p lang="de">${esc(q.full)}</p>` : ''}${q.plain || (q.ans === c.word && !q.ear) ? '' : `<p class="soft"><span lang="de">${esc((c.article ? c.article + ' ' : '') + c.word)}</span>: ${esc((c.en || []).join(', ') || (c.means || [])[0])}</p>`}</div>${!a.ok && c.miss >= 3 ? `<div class="trick"><label for="rnote"><b>This one keeps slipping.</b> What could help you remember it?</label><textarea id="rnote" data-r="note" rows="2" placeholder="A silly picture, a word that sounds like it">${esc(c.note)}</textarea></div>` : ''}` : ''}</div>
+  ${a ? `<div class="row"><button type="button" class="main" data-a="revnext">Next</button><button type="button" data-a="revhear">Listen</button>${a.ok || q.opts || !a.v ? '' : '<button type="button" data-a="overrule">I was right</button>'}<a class="btn" href="#word=${encodeURIComponent(c.id)}">Open card</a></div>` : ''}</div>`;
 }
 
 /* ---------- backup ---------- */
-function backup() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({app: 'germanlab', version: 1, cards})], {type: 'application/json'})); a.download = `merkwuerdig-${new Date().toLocaleDateString('sv')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); toast(`Saved a backup of ${cards.length} cards to your downloads.`); try { localStorage.germanlabBackup = Date.now(); } catch (e) {} if (S.view === 'words') render(); }
+const dump = () => JSON.stringify({app: 'germanlab', version: 2, days: days(), cards});
+const stamp = () => `merkwuerdig-${new Date().toLocaleDateString('sv')}`;
+const saved = () => { mem('Backup', Date.now()); if (S.view === 'words') render(); };
+function backup() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([dump()], {type: 'application/json'})); a.download = stamp() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); toast(`Saved a backup of ${cards.length} cards to your downloads.`); saved(); }
+// Phones can hand the file straight to a messenger, mail or AirDrop. Browsers only allow plain text files here.
+const shareFile = () => new File([dump()], stamp() + '.txt', {type: 'text/plain'});
+const canSend = () => { try { return navigator.maxTouchPoints > 0 && navigator.canShare({files: [new File(['x'], 'x.txt', {type: 'text/plain'})]}); } catch (e) { return false; } };
+async function send() { try { await navigator.share({files: [shareFile()], title: 'Merkwürdig cards'}); saved(); toast('Open the file on the other device with “Restore or merge”.'); } catch (e) { if (e.name !== 'AbortError') backup(); } }
+const PROG = ['box', 'due', 'reps', 'rev', 'first', 'miss'];
+// Same card on both sides: the newer text and the newer review progress win, each on its own
+function merge(a, b) {
+  const edited = c => c.mod || (c.touched ? 1 : 0), text = edited(b) > edited(a) ? b : a, prog = (b.rev || 0) > (a.rev || 0) || ((b.rev || 0) === (a.rev || 0) && (b.reps || 0) > (a.reps || 0)) ? b : a;
+  if (text === a && prog === a) return null; const m = {...text}; for (const k of PROG) if (prog[k] === undefined) delete m[k]; else m[k] = prog[k]; return m;
+}
 async function restore(file) {
-  try {
-    const j = JSON.parse(await file.text()); if (j.app !== 'germanlab' || !Array.isArray(j.cards)) throw 0;
-    const arr = x => Array.isArray(x) ? x : [], good = j.cards.filter(c => c && typeof c.id === 'string' && typeof c.word === 'string');
-    let n = 0; for (const c of good) { if (cards.some(k => k.id === c.id)) continue; for (const k of ['en', 'means', 'examples', 'idioms', 'links', 'family', 'pictures']) c[k] = arr(c[k]); if (!['der', 'die', 'das'].includes(c.article)) c.article = ''; cards.push(c); await save(c); n++; }
-    render(); toast(`Added ${n} cards. Cards you already had were left as they are.`);
-  } catch (e) { toast('This is not a Merkwürdig backup file.'); }
+  let j; try { j = JSON.parse(await file.text()); if (j.app !== 'germanlab' || !Array.isArray(j.cards)) throw 0; } catch (e) { return toast('This is not a Merkwürdig backup file.'); }
+  const arr = x => Array.isArray(x) ? x : [], good = j.cards.filter(c => c && typeof c.id === 'string' && typeof c.word === 'string'); let n = 0, u = 0;
+  for (const c of good) {
+    for (const k of ['en', 'means', 'examples', 'idioms', 'links', 'family', 'pictures']) c[k] = arr(c[k]); if (!['der', 'die', 'das'].includes(c.article)) c.article = ''; if (!Number.isFinite(c.due)) c.due = today();
+    const i = cards.findIndex(k => k.id === c.id); if (i < 0) { cards.push(c); await save(c, 'quiet'); n++; } else { const m = merge(cards[i], c); if (m) { cards[i] = m; await save(m, 'quiet'); u++; } }
+  }
+  if (j.days && typeof j.days === 'object') { const d = days(); for (const k in j.days) if (/^\d+$/.test(k) && +j.days[k] > 0) d[k] = Math.max(d[k] || 0, +j.days[k]); mem('Days', JSON.stringify(d)); }
+  cards.sort((a, b) => (b.added || 0) - (a.added || 0)); render(); toast(n || u ? `${n} new, ${u} brought up to date.` : 'Nothing new in this file. You already have the latest.');
 }
 
 /* ---------- events ---------- */
@@ -376,16 +428,17 @@ const act = {
   show: v => { S.show = v; render(); }, sugg: v => find(v), english, help: () => { S.help = true; render(); scrollTo(0, 0); }, helpoff: () => { S.help = false; try { localStorage.germanlabHelp = 1; } catch (e) {} render(); },
   install: async () => { const p = S.install; S.install = null; render(); if (p) p.prompt(); }, jump: v => { const e = $('#' + v); if (e) e.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); }, record, mine: () => playMine(), compare: () => hear(card(), 1, playMine), backup, restore: () => $('#restore').click(),
   extra: () => { startReview(true); render(); }, choose: v => answer(v), overrule, ear: () => hear(cards.find(c => c.id === R.ids[0]), 1), earslow: () => hear(cards.find(c => c.id === R.ids[0]), .6),
-  revnext: () => { ask(); render(); const i = $('#ans'); if (i) i.focus(); if (R.q && R.q.ear) act.ear(); }, revhear: () => hear(R.last, 1),
+  revnext: nextCard, met, introhear: () => hear(R.intro, 1), giveup: () => answer('', true), tile: v => { R.order.push(+v); render(); const n = $('.pool button:not(:disabled)') || $('[data-a=order]'); if (n && document.activeElement === document.body) n.focus(); }, untile: v => { R.order.splice(+v, 1); render(); }, order: () => answer([R.q.first, ...R.order.map(i => R.q.tiles[i])].join(' ')),
+  mute: () => { mem('Mute', muted() ? '0' : '1'); if (muted()) { audio.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); } render(); }, goon: () => { startReview(false); render(); }, moreNew: () => { bonus += 5; startReview(false); render(); }, level: v => { Importer.level(v); mem('Level', 1); mem('Help', 1); S.help = false; if (/^A/.test(v)) location.hash = '#sets'; else render(); }, addset: addSet, send, revhear: () => hear(R.last, 1),
   key: v => { const i = $('#ans'); i.setRangeText(v, i.selectionStart, i.selectionEnd, 'end'); i.focus(); }
 };
 Object.assign(act, Bench.act, Importer.act, {checked: () => { const c = card(); delete c.ai; c.examples = (c.examples || []).map(exText); save(c); render(); toast('Marked as checked.'); }});
-Importer.start({cards: () => cards, today, toast, words, build, lookup: Wikt.lookup, phrase: newPhrase, many: addMany, dueToday: () => cards.filter(isDue).length < 6 ? 0 : 6, add: async c => { cards.unshift(c); await save(c); }, redraw: () => S.view === 'import' && render()});
+Importer.start({cards: () => cards, today, toast, words, build, lookup: Wikt.lookup, phrase: newPhrase, many: addMany, dueToday: () => 0, add: async c => { cards.unshift(c); await save(c); }, redraw: () => S.view === 'import' && render()});
 Bench.start(() => S.view === 'lab' && render(), {lookup: Wikt.lookup, offline: () => toast(offline), find: v => act.family(v)});
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && act[b.dataset.a]) act[b.dataset.a](b.dataset.v, b); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closePeek(); if (S.view === 'review' && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { const b = $(`.opts [data-n="${e.key}"]:not(:disabled)`); if (b) b.click(); } });
 document.addEventListener('input', e => {
-  const k = e.target.dataset.k, c = card(); if (e.target.id === 'find') { S.q = e.target.value; if (S.found || S.asphrase) { S.found = S.asphrase = null; document.querySelectorAll('.pickword').forEach(x => x.remove()); } filterDeck(); hint(); } if (!k || !c) return;
+  const k = e.target.dataset.k, c = card(); if (e.target.id === 'find') { S.q = e.target.value; if (S.found || S.asphrase) { S.found = S.asphrase = null; document.querySelectorAll('.pickword').forEach(x => x.remove()); } filterDeck(); hint(); } const rk = e.target.dataset.r; if (rk) { const x = R && (R.intro || R.last); if (x) { x[rk] = e.target.value; x.touched = true; saveSoon(x); } return; } if (!k || !c) return;
   if (k === 'ex' || k === 'plain') c.idioms[S.idi][k] = e.target.value; else if (k === 'plain0') c.means = [e.target.value]; else if (k === 'en0') c.en = [e.target.value]; else c[k] = e.target.value;
   c.touched = true; saveSoon(c); if (k === 'sent' && S.gram) { S.gram = null; const g = $('.gram'); if (g) g.remove(); }
 });
@@ -395,15 +448,16 @@ document.addEventListener('submit', e => {
   if (f === 'photos') { S.pick.q = $('#photos').value; findPics({search: S.pick.q}); }
   if (f === 'link') { const u = $('#link').value.trim(), c = card(); if (!web(u)) return toast('Paste the full link, starting with https://'); (c.links = c.links || []).push(u); save(c); render(); }
 });
+document.addEventListener('change', e => { if (e.target.id === 'newcards') { mem('New', e.target.value); render(); } });
 $('#file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f || !S.pick) return; try { const src = await shrink(f), c = card(); slotSet(c, S.pick.slot, {src}); S.pick = null; save(c); render(); } catch (x) { toast('This picture could not be read. Try a JPG or PNG.'); } };
 $('#subs').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) Importer.readFile(f); };
 $('#restore').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); };
 
 function render() {
   const f = document.activeElement, key = f && f.dataset && f.dataset.a ? `[data-a="${f.dataset.a}"][data-v="${CSS.escape(f.dataset.v || '')}"]` : f && f.id ? '#' + f.id : '';
-  app.innerHTML = S.view === 'word' && card() ? wordView(card()) : S.view === 'lab' ? Bench.view() : S.view === 'import' ? Importer.view() : S.view === 'review' ? reviewView() : home();
-  document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#' + (S.view === 'word' ? 'words' : S.view) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  $('#due').textContent = cards.filter(isDue).length || '';
+  app.innerHTML = S.view === 'word' && card() ? wordView(card()) : S.view === 'lab' ? Bench.view() : S.view === 'sets' ? setsView() : S.view === 'import' ? Importer.view() : S.view === 'review' ? reviewView() : home();
+  document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#' + (['word', 'sets'].includes(S.view) ? 'words' : S.view) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  $('#due').textContent = todo().length || '';
   if (S.view === 'word') showSound(S.snd, true); if (S.view === 'words') filterDeck();
   if (key && f !== document.body) { const n = app.querySelector(key); if (n) n.focus({preventScroll: true}); }
 }
@@ -411,7 +465,7 @@ function route() {
   if (peek) { peek = null; drawPeek(); }
   const h = decodeURIComponent(location.hash.slice(1)); clearInterval(playing); S.pick = null; S.sure = false; S.gram = S.exbad = null; pose = null; dropMine();
   if (h.startsWith('word=')) { const id = h.slice(5); if (!cards.some(c => c.id === id)) { location.replace('#words'); return; } Object.assign(S, {view: 'word', id, snd: 0, idi: 0, more: false}); }
-  else { S.view = ['lab', 'review', 'import'].includes(h) ? h : 'words'; if (h === 'review') R = null; }
+  else { S.view = ['lab', 'review', 'import', 'sets'].includes(h) ? h : 'words'; if (h === 'review') R = null; }
   render(); scrollTo(0, 0); if (S.view === 'word') leadPic(card());
 }
 addEventListener('hashchange', route);
@@ -423,16 +477,18 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigat
   if (!cards.length && !seeded) {
     let old = {}; try { old = JSON.parse(localStorage.germanlab || '{}'); } catch (e) {}
     cards = SAMPLES.map((c, i) => { const o = old[c.word] || {}; return {note: '', links: [], box: 0, due: today(), added: 2 - i, ...c, ...(o.sent ? {sent: o.sent, touched: true} : {}), ...(o.note ? {note: o.note} : {}), ...(Array.isArray(o.links) ? {links: o.links} : {})}; });
-    for (const c of cards) save(c); try { localStorage.germanlabSeeded = 1; } catch (e) {}
+    for (const c of cards) save(c, 'quiet'); try { localStorage.germanlabSeeded = 1; } catch (e) {}
   }
   let ph; try { ph = localStorage.germanlabPhrases; } catch (e) {}
   if (!ph) {
-    PHRASES.forEach((p, i) => { if (cards.some(c => c.id === p.id)) return; const c = {sent: '', note: '', links: [], box: 0, due: today() + Math.floor(i / 6), added: 1 - i, ...p}; cards.push(c); save(c); });
+    PHRASES.forEach((p, i) => { if (cards.some(c => c.id === p.id)) return; const c = {sent: '', note: '', links: [], box: 0, due: today() + Math.floor(i / 6), added: 1 - i, ...p}; cards.push(c); save(c, 'quiet'); });
     try { localStorage.germanlabPhrases = 1; } catch (e) {}
   }
   // Cards saved by an earlier version: add missing drawings and the reworded explanations.
   const REWORD = {'Erledige es lieber gleich.': 'Was du heute besorgen kannst, solltest du nicht auf morgen verschieben.', 'etwas sehr ernst nehmen, sich davon treffen lassen': 'etwas sehr ernst nehmen und darunter leiden', 'etwas mit Respekt gut bewahren': 'etwas mit Respekt behandeln und gut aufbewahren'};
-  for (const c of cards) { let ch = fillArt(c); const m = REWORD[(c.means || [])[0]]; if (m) { c.means[0] = m; const p = PHRASES.find(p => p.id === c.id); if (p) c.tone = p.tone; ch = true; } if (ch) save(c); }
-  route(); if (!await Store.ready()) toast('This browser blocks storage here, so changes will not be kept.');
+  for (const c of cards) { let ch = fillArt(c); const m = REWORD[(c.means || [])[0]]; if (m) { c.means[0] = m; const p = PHRASES.find(p => p.id === c.id); if (p) c.tone = p.tone; ch = true; } if (ch) save(c, 'quiet'); }
+  // Text shared from another app, or a link ending in ?text=
+  try { const q = new URLSearchParams(location.search), t = (q.get('text') || q.get('title') || '').replace(/https?:\/\/\S+/g, '').replace(/^[\s„“"”]+|[\s„“"”]+$/g, '').replace(/\s+/g, ' ').slice(0, 300); if (location.search) history.replaceState(null, '', location.pathname + '#words'); if (t) { if (t.split(' ').length > 3) S.asphrase = t; else S.q = t; } } catch (e) {}
+  route(); if (S.q) hint(); if (!await Store.ready()) toast('This browser blocks storage here, so changes will not be kept.');
 })();
 })();
