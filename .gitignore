@@ -1,0 +1,7 @@
+# Backups contain your own cards and notes
+merkwuerdig-*.json
+germanlab-*.json
+
+.DS_Store
+Thumbs.db
+desktop.ini

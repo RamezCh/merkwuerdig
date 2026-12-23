@@ -1,0 +1,41 @@
+# Merkwürdig
+
+*merkwürdig* means strange, but it is made of *merken* (to remember) and *würdig* (worthy).
+
+Learn German words with a picture, a sentence of your own, and the sound in your mouth. Free, no account, no key.
+
+**Use it online:** <https://ramezch.github.io/merkwuerdig/>
+
+## Run it
+
+Clone or download this repository and open `index.html` in Chrome or Edge. There is nothing to install or build.
+Adding words needs an internet connection; everything you have added works offline, apart from recordings.
+
+## What it does
+
+- **Words:** type a word and the card fills itself: article, forms, IPA, a human recording, meanings, examples, idioms and, where there is one, a photo. Blue is *der*, red is *die*, green is *das*.
+- **Say it:** side and front view of the mouth for every sound, and the whole word in motion.
+- **Redewendungen:** what the words say next to what they mean, with your own pictures and a plain version.
+- **Phrases:** 30 to start with, each with plain German, tone and an example. Paste a list to add your own.
+- **Word lab:** drag beginnings and endings onto words and watch the result. Missions, free play and a table of what you have discovered. Unknown mixes can be checked in Wiktionary. Plus two drag games: where a prefix goes in a sentence, and der/die/das.
+- **Tap to look up:** tap any word in a phrase, example or definition to see what it means and turn it into a card, with that sentence as its first example.
+- **Review:** spaced repetition, with typing, listening, gaps and articles. One wrong letter gets a second try. A word you know returns after 1, 3, 7, 16, 35 and 90 days. A miss returns tomorrow.
+- **Check my grammar:** checks your sentence or a card's examples with [LanguageTool](https://languagetool.org). The text is sent there only when you press the button.
+- **Your own AI, optional:** copy a prompt into any assistant and paste the answer back. AI text is marked.
+
+## Your data
+
+Cards are stored in your browser only. Use **Back up to a file** now and then: clearing browser data deletes them. The online version and a copy on your computer keep separate cards. To move them, back up in one and choose **Restore** in the other.
+
+## Sources
+
+- Words, forms and recordings: [German Wiktionary](https://de.wiktionary.org), CC BY-SA, read live when you add a word
+- Photos: [Wikimedia Commons](https://commons.wikimedia.org), credited on each card; for nouns also the lead image of the German Wikipedia article
+- Drawings: made for this app (`js/pictures.js`, `js/scenes.js`)
+- Mouth positions: [Standard German phonology](https://en.wikipedia.org/wiki/Standard_German_phonology) (citing Kohler, Mangold and others) and [German Vowel Articulation](https://users.monash.edu.au/~ewilkins/textbook/CHAP09.PDF)
+
+The mouth drawings are schematic. They show the right place and lip shape, not exact measurements, and no phonetician has checked them.
+
+## Files
+
+`js/wiktionary.js` reads entries, `js/mouth.js` holds the sounds and drawings, `js/lab.js` the word lab's content, `js/scenes.js` its drawings, `js/bench.js` how it behaves, `js/phrases.js` the starter phrases, `js/store.js` saves cards, `js/app.js` is the interface. Plain scripts, no build step.
