@@ -137,6 +137,19 @@ async function inSentence(word, atStart) {
   const good = list.filter(e => e.pos !== 'noun' || e.article);
   return good.length ? good : list;
 }
+const GERMAN = ['Substantiv', 'Verb', 'Adjektiv', 'Adverb', 'Redewendung', 'Sprichwort', 'Konjunktion', 'Präposition', 'Interjektion'].map(x => `Kategorie:${x} (Deutsch)`).join('|');
+// German words that start with what was typed
+async function suggest(q) {
+  const j = await get(API, {action: 'query', generator: 'prefixsearch', gpssearch: q, gpslimit: 25, prop: 'categories', cllimit: 'max', clcategories: GERMAN});
+  return ((j.query && j.query.pages) || []).sort((a, b) => a.index - b.index).filter(p => p.categories).map(p => p.title).slice(0, 7);
+}
+// German entries that list this English word as a translation, closest match first
+async function fromEnglish(word) {
+  const e = word.trim().toLowerCase().replace(/^(to|a|an|the) (?=\S)/, '').replace(/["|{}\\]/g, ''); if (!e) return [];
+  const j = await get(API, {action: 'query', generator: 'search', gsrsearch: `insource:"Ü|en|${e}"`, gsrlimit: 20, prop: 'categories|revisions', cllimit: 'max', clcategories: GERMAN, rvprop: 'content', rvslots: 'main'});
+  const l = ((j.query && j.query.pages) || []).filter(p => p.categories && p.revisions).map(p => { const t = p.revisions[0].slots.main.content, at = [...t.matchAll(/\{\{Ü\|en\|([^|}]+)/g)].map(m => m[1].trim().toLowerCase()).indexOf(e); return {p, t, at}; }).filter(x => x.at >= 0).sort((a, b) => a.at - b.at || b.t.length - a.t.length).slice(0, 6);
+  return l.map(x => { const es = parse(x.p.title, x.t).entries; return es.find(k => k.en.some(m => m.toLowerCase() === e)) || es[0]; }).filter(Boolean);
+}
 async function forms(verb) {
   const j = await get(API, {action: 'parse', prop: 'text', page: 'Flexion:' + verb});
   return j.parse ? parseForms(j.parse.text) : null;
@@ -163,5 +176,5 @@ async function lead(word) {
   return (await pictures({files: [p.pageimage]}))[0] || null;
 }
 const audioUrl = f => 'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(f);
-window.Wikt = {lookup, inSentence, forms, idiom, pictures, lead, audioUrl, parse, parseForms, clean};
+window.Wikt = {lookup, suggest, fromEnglish, inSentence, forms, idiom, pictures, lead, audioUrl, parse, parseForms, clean};
 })();

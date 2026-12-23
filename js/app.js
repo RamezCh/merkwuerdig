@@ -9,14 +9,14 @@ let cards = [], S = {snd: 0, tense: 'Präsens', idi: 0, pick: null, found: null,
 const card = () => cards.find(c => c.id === S.id);
 const kind = c => c.pos === 'noun' ? c.article : ['verb', 'adj', 'phrase'].includes(c.pos) ? c.pos : '';
 const isDue = c => (c.due ?? 0) <= today();
-let tt; const toast = m => { $('#toast').textContent = m; $('#toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('#toast').classList.remove('on'), 3800); };
+let tt; let undo = null; const toast = (m, back) => { const t = $('#toast'); t.textContent = m; undo = back || null; if (back) { const b = document.createElement('button'); b.type = 'button'; b.dataset.a = 'undo'; b.textContent = 'Undo'; t.append(' ', b); } t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => { t.classList.remove('on'); undo = null; }, back ? 8000 : 3800); };
 const save = c => Store.put(c).catch(() => toast('Could not save. Your browser storage may be full or blocked.'));
 const saveSoon = c => { clearTimeout(saves[c.id]); saves[c.id] = setTimeout(() => { delete saves[c.id]; save(c); }, 400); };
 addEventListener('pagehide', () => { for (const id in saves) { const c = cards.find(c => c.id === id); if (c) Store.put(c); } });
 const offline = 'Could not reach Wiktionary. Check your connection and try again.';
 
 /* ---------- small pieces ---------- */
-const pic = (p, alt) => !p ? '' : p.art ? ART[p.art] || '' : `<img src="${esc(/^data:image\//.test(p.src) ? p.src : web(p.src))}" alt="${esc(alt)}">`;
+const pic = (p, alt) => !p ? '' : p.scene ? Compose.svg(p.scene, alt) : p.art ? ART[p.art] || '' : `<img src="${esc(/^data:image\//.test(p.src) ? p.src : web(p.src))}" alt="${esc(alt)}">`;
 const credit = p => p && p.credit ? `<p class="credit">Photo: ${web(p.link) ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.credit)}</a>` : esc(p.credit)}</p>` : '';
 const shot = (p, slot, alt) => `<div class="shot"><div class="pic">${pic(p, alt) || `<div class="none"><p>${slot === 'card' ? 'No picture yet. One that means something to you works best.' : 'Add a picture'}</p><button type="button" data-a="pick" data-v="${slot}">Choose a picture</button></div>`}</div>${p ? `<button type="button" data-a="pick" data-v="${slot}">Change</button>` : ''}</div>${credit(p)}`;
 const chips = (list, on, a, label = x => x) => list.map(x => `<button type="button" data-a="${a}" data-v="${esc(x)}" aria-pressed="${x === on}">${esc(label(x))}</button>`).join('');
@@ -37,21 +37,39 @@ const deck = (list, name) => !list.length ? '' : `<section class="shelfset"><div
 function home() {
   const n = cards.filter(isDue).length, bk = backupAge();
   return `<div class="in home"><div class="hometop"><div><h1>Which word today?</h1>
-  <form class="line find" data-f="find"><input id="find" aria-label="German word" placeholder="A German word, like Haus" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(S.q || '')}"><button class="main" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Looking up' : 'Add word'}</button></form>
-  ${S.found ? `<div class="pickword"><p>Which one do you mean?</p>${S.found.map((e, i) => `<button type="button" class="${kind(e)}" data-a="take" data-v="${i}"><span><b>${title(e)}</b> <span class="soft">${esc(e.kind)}</span><br>${esc(e.means[0] || e.en.join(', '))}</span></button>`).join('')}</div>` : ''}
+  <form class="line find" data-f="find"><input id="find" type="search" aria-label="Find a card or add a German or English word" aria-describedby="findhelp" placeholder="German or English" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(S.q || '')}"><button class="main" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Looking up' : 'Add'}</button></form>
+  <div id="sugg" class="row" aria-live="polite"></div><p id="findhelp" class="soft small">Finds your own cards as you type. Press Add for a new word.</p>
+  ${S.found ? `<div class="pickword"><p>${S.english ? `German for “${esc(S.english)}”:` : 'Which one do you mean?'}</p>${S.found.map((e, i) => `<button type="button" class="${kind(e)}" data-a="take" data-v="${i}"><span><b>${title(e)}</b> <span class="soft">${esc(e.kind)}</span><br>${esc((S.english && e.en.join(', ')) || e.means[0] || e.en.join(', '))}</span></button>`).join('')}</div>` : ''}
   ${S.asphrase ? `<div class="pickword"><p>Wiktionary has no entry for “${esc(S.asphrase)}”.</p><div class="row"><button type="button" data-a="savephrase">Save it as a phrase</button></div></div>` : ''}
-  <details class="many"><summary>Add several phrases at once</summary><form class="stack" data-f="many"><label for="many">One per line. Anything in brackets is ignored. Put an example after an arrow: phrase -> example</label><textarea id="many" rows="5" lang="de"></textarea><div><button class="main">Add phrases</button></div></form></details>
+  <p class="manylink"><a href="#import">Import many at once</a> <span class="soft">from subtitles, a list or an AI</span></p>
   </div><aside class="todo ${n ? '' : 'none-due'}"><p class="count">${n}</p><p>${n === 1 ? 'card' : 'cards'} to review today</p>${n ? '<a class="btn main" href="#review">Start review</a>' : cards.length ? '<p class="small soft">You are up to date.</p>' : ''}</aside></div>
   ${bk >= 7 && cards.length > 5 ? `<div class="note"><p>Your cards exist only in this browser, and you have not saved a copy ${localStorage.germanlabBackup ? `for ${bk} days` : 'yet'}.</p><button type="button" data-a="backup">Back up now</button></div>` : ''}
-  ${cards.length > 8 ? `<div class="filter"><input id="deckq" type="search" aria-label="Find one of your cards" placeholder="Find in your cards" autocomplete="off" value="${esc(S.deckq || '')}"><div class="row">${chips(['All', 'Due', 'Nouns', 'Verbs', 'Adjectives', 'Phrases'], S.show || 'All', 'show')}</div></div><p id="nohit" class="soft" hidden>No card matches. Clear the search, or add it as a new word above.</p>` : ''}
+  ${helpView()}${cards.length > 8 ? `<div class="filter"><div class="row">${chips(['All', 'Due', 'Nouns', 'Verbs', 'Adjectives', 'Phrases'], S.show || 'All', 'show')}</div></div>` : ''}<p id="nohit" class="soft" hidden></p>
   ${deck(cards.filter(c => c.pos !== 'phrase'), 'Words')}${deck(cards.filter(c => c.pos === 'phrase'), 'Phrases')}
-  <div class="foot row small"><span class="soft">${cards.length} ${cards.length === 1 ? 'card' : 'cards'}, ${n} to review. Saved only in this browser.</span><button type="button" class="quiet" data-a="backup">Back up to a file</button><button type="button" class="quiet" data-a="restore">Restore</button></div></div>`;
+  <div class="foot row small"><span class="soft">${cards.length} ${cards.length === 1 ? 'card' : 'cards'}, ${n} to review. Saved only in this browser.</span><button type="button" class="quiet" data-a="backup">Back up to a file</button><button type="button" class="quiet" data-a="restore">Restore</button><button type="button" class="quiet" data-a="help">How it works</button>${S.install ? '<button type="button" data-a="install">Install as an app</button>' : ''}</div></div>`;
+}
+// Shown until it is closed, or until you have added a few cards of your own
+const helpView = () => { let off; try { off = localStorage.germanlabHelp; } catch (e) {} if (!S.help && (off || cards.filter(c => !c.sample && !PHRASES.some(p => p.id === c.id)).length > 2)) return ''; return `<section class="help" aria-label="How it works"><ol><li><b>Add a word</b><p>Type it in German or English. Grammar, sound and a picture come by themselves.</p></li><li><b>Make it yours</b><p>Write one sentence about your own life. That is what makes it stick.</p></li><li><b>Review</b><p>Come back when cards are due. Each one waits longer the better you know it.</p></li></ol><button type="button" data-a="helpoff">Got it</button></section>`; };
+// Suggestions while typing
+let hintT, hintN = 0;
+function hint() {
+  clearTimeout(hintT); const q = (S.q || '').trim(), n = ++hintN, box = $('#sugg'); if (!box) return; if (q.length < 2) { box.innerHTML = ''; return; }
+  hintT = setTimeout(async () => {
+    let l = []; try { l = await Wikt.suggest(q.replace(/^(der|die|das|sich) /i, '')); } catch (e) {} if (n !== hintN || !$('#sugg')) return;
+    const en = /^[a-z][a-z' -]{2,}$/i.test(q) && !/^(der|die|das|sich) /i.test(q);
+    $('#sugg').innerHTML = l.map(w => `<button type="button" data-a="sugg" data-v="${esc(w)}" lang="de">${esc(w)}</button>`).join('') + (en ? `<button type="button" class="quiet" data-a="english" data-v="${esc(q)}">German for “${esc(q)}”</button>` : '');
+  }, 260);
+}
+async function english(q) {
+  S.q = q; S.found = S.asphrase = null; S.busy = 'find'; hintN++; render();
+  try { const l = await Wikt.fromEnglish(q); S.busy = ''; if (l.length) { S.found = l; S.english = q; } else toast(`No German word found for “${q}”.`); } catch (e) { S.busy = ''; toast(offline); }
+  render(); return !!S.found;
 }
 function filterDeck() {
   const box = $('.deck') && app; if (!box || S.view !== 'words') return; const flat = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
-  const q = flat(S.deckq).trim(), k = S.show || 'All', want = {Nouns: 'noun', Verbs: 'verb', Adjectives: 'adj', Phrases: 'phrase'}[k]; let hits = 0;
+  const q = flat(S.q).replace(/^(der|die|das|to) /, '').trim(), k = S.show || 'All', want = {Nouns: 'noun', Verbs: 'verb', Adjectives: 'adj', Phrases: 'phrase'}[k]; let hits = 0;
   app.querySelectorAll('.shelfset').forEach(sec => { let n = 0; sec.querySelectorAll('.deck a').forEach(a => { const c = cards.find(c => c.id === a.dataset.id), ok = c && (k === 'All' || (k === 'Due' ? isDue(c) : c.pos === want)) && (!q || flat([c.article, c.word, ...(c.en || []), ...(c.means || []), c.sent, c.note].join(' ')).includes(q)); a.hidden = !ok; if (ok) n++; }); sec.hidden = !n; sec.querySelector('.head .soft').textContent = n; hits += n; });
-  if ($('#nohit')) $('#nohit').hidden = hits > 0;
+  const hp = $('.help'); if (hp) hp.hidden = !!q; const e = $('#nohit'); if (e) { e.hidden = hits > 0 || !!S.found; e.textContent = q ? `Not in your cards yet. Press Add to look up “${S.q.trim()}”.` : k === 'Due' ? 'Nothing is due today.' : 'No cards of this kind yet.'; }
 }
 function backupAge() { try { const t = +(localStorage.germanlabBackup || localStorage.germanlabStart || (localStorage.germanlabStart = Date.now())); return Math.floor((Date.now() - t) / 864e5); } catch (e) { return 0; } }
 function picker(slot) {
@@ -65,13 +83,14 @@ const exText = e => typeof e === 'string' ? e : e.t;
 const exList = c => `<ul class="quotes ex">${c.examples.map((e, i) => { const bad = S.exbad && S.exbad[i]; return `<li><div><p lang="de">${c.pos === 'phrase' ? words(exText(e)) : marked(c, exText(e))}${e.ai ? ' <span class="small soft">(AI, unchecked)</span>' : ''}</p>${bad ? `<p class="small warn">${esc(bad.map(m => `“${m.part}”: ${m.why}${m.fix.length ? ' Try: ' + m.fix.join(', ') : ''}`).join(' '))}</p>` : ''}</div><button type="button" class="quiet small" data-a="dropex" data-v="${i}" aria-label="Remove this example">Remove</button></li>`; }).join('')}</ul><div class="row"><button type="button" data-a="checkex" ${S.busy ? 'disabled' : ''}>${S.busy === 'ex' ? 'Checking' : 'Check these examples'}</button>${S.exbad && !Object.keys(S.exbad).length ? '<span class="small soft">Nothing found.</span>' : ''}</div>${c.src && c.pos !== 'phrase' ? '<p class="small soft">Volunteers write the Wiktionary examples, so a few contain mistakes.</p>' : ''}`;
 // Result of the last grammar check on your own sentence
 const gram = () => !S.gram ? '' : `<div class="say gram" role="status">${S.gram.busy ? '<p>Checking…</p>' : S.gram.list.length ? S.gram.list.map((m, i) => `<div><p><b lang="de">${esc(m.part)}</b> <span lang="de">${esc(m.long)}</span></p>${m.fix.length ? `<div class="row" lang="de">${m.fix.map((f, n) => `<button type="button" data-a="fix" data-v="${i}:${n}">${esc(f)}</button>`).join('')}</div>` : ''}</div>`).join('') : '<p>No mistakes found. A checker can miss things, especially the right preposition.</p>'}</div>`;
+const aiNote = c => c.ai ? `<div class="in"><div class="note"><p>An AI wrote ${c.pos === 'phrase' ? 'this card' : 'the first example on this card'}, and nobody has checked it yet.</p><button type="button" data-a="checked">I checked it</button></div></div>` : '';
 function phraseView(c) {
   const e = c.examples || [];
   return `<article class="phrase"><section class="hero"><div class="in"><div>${shot(c.pic, 'card', c.word)}</div>
   <div class="stack"><div><h1 class="long" lang="de">${words(c.word)}</h1><p class="soft" style="margin-top:12px;font-size:19px">${esc((c.en || []).join(', '))}</p>${c.tone ? `<p class="small soft">Tone: ${esc(c.tone)}</p>` : ''}</div>
-  <div class="row"><button type="button" class="main" data-a="hear">Listen</button><button type="button" data-a="slow">Slowly</button></div>
-  <div><label class="small soft" for="sent">Your sentence</label><textarea id="sent" class="mine" data-k="sent" lang="de" rows="1" placeholder="When would you say it?">${esc(c.sent)}</textarea></div><div><div class="row"><button type="button" data-a="grammar">Check my grammar</button><button type="button" class="quiet" data-a="saysent">Hear my sentence</button></div>${gram()}</div></div></div></section>${picker('card')}
-  <section class="sec"><div class="in cols"><div class="stack"><h2>In use</h2>${tapHint}${e.length ? exList(c) : '<p class="soft">No example yet.</p>'}</div>
+  <div class="row"><button type="button" class="main" data-a="hear">Listen</button><button type="button" data-a="slow">Slowly</button><span id="rec" class="row">${recView()}</span></div>
+  <div><label class="small soft" for="sent">Your sentence</label><textarea id="sent" class="mine" data-k="sent" lang="de" rows="1" placeholder="When would you say it?">${esc(c.sent)}</textarea></div><div><div class="row"><button type="button" data-a="grammar">Check my grammar</button><button type="button" class="quiet" data-a="saysent">Hear my sentence</button></div>${gram()}</div></div></div></section>${picker('card')}${aiNote(c)}
+  <section class="sec" id="s-use"><div class="in cols"><div class="stack"><h2>In use</h2>${tapHint}${e.length ? exList(c) : '<p class="soft">No example yet.</p>'}</div>
   <div class="stack"><h2>Said plainly</h2><textarea data-k="plain0" lang="de" rows="1" aria-label="The same thing in plain German" placeholder="The same thing in simple German">${esc((c.means || [])[0])}</textarea><label class="small soft" for="en0">In English</label><textarea id="en0" data-k="en0" rows="1">${esc((c.en || [])[0])}</textarea></div></div></section>${extras(c)}</article>`;
 }
 function wordView(c) {
@@ -79,25 +98,26 @@ function wordView(c) {
   const snds = Mouth.sounds(c.ipa || ''), sx = snds[Math.min(S.snd, snds.length - 1)];
   return `<article class="${kind(c)}"><section class="hero"><div class="in"><div>${shot(c.pic, 'card', c.word)}</div>
   <div class="stack"><div><h1 lang="de">${title(c)}</h1><p class="soft" style="margin-top:8px;font-size:19px">${esc((c.en || []).join(', '))}</p></div>
-  <div class="row">${c.ipa ? `<span class="ipa">[${esc(c.ipa)}]</span>` : ''}<button type="button" class="main" data-a="hear">Listen</button><button type="button" data-a="slow">Slowly</button></div>
+  <div class="row">${c.ipa ? `<span class="ipa">[${esc(c.ipa)}]</span>` : ''}<button type="button" class="main" data-a="hear">Listen</button><button type="button" data-a="slow">Slowly</button><span id="rec" class="row">${recView()}</span></div>
   <div><label class="small soft" for="sent">Your sentence${c.sample && !c.touched ? ' (sample, make it yours)' : ''}</label><textarea id="sent" class="mine" data-k="sent" lang="de" rows="1" placeholder="Write one about yourself">${esc(c.sent)}</textarea></div>
-  <div><div class="row"><button type="button" data-a="grammar">Check my grammar</button><button type="button" class="quiet" data-a="saysent">Hear my sentence</button></div>${gram()}</div></div></div></section>${picker('card')}
-  ${sx ? `<section class="sec"><div class="in"><div class="head"><h2>Say it</h2><button type="button" data-a="playmouth">Watch the whole word</button></div>
+  <div><div class="row"><button type="button" data-a="grammar">Check my grammar</button><button type="button" class="quiet" data-a="saysent">Hear my sentence</button></div>${gram()}</div></div></div></section>${picker('card')}${aiNote(c)}
+  <div class="jump"><div class="in">${[['say', 'Say it', sx], ['forms', 'Forms', c.pos === 'verb' || c.pos === 'noun' || (c.pos === 'adj' && c.parts && c.parts.length > 1)], ['use', 'In use', 1], ['idioms', 'Redewendungen', (c.idioms || []).length], ['family', 'Word family', (c.family || []).length], ['notes', 'Notes', 1]].filter(x => x[2]).map(x => `<button type="button" data-a="jump" data-v="s-${x[0]}">${x[1]}</button>`).join('')}</div></div>
+  ${sx ? `<section class="sec" id="s-say"><div class="in"><div class="head"><h2>Say it</h2><button type="button" data-a="playmouth">Watch the whole word</button></div>
    <div class="row" id="tiles">${snds.map((s, i) => `<button type="button" class="tile" data-a="snd" data-v="${i}" aria-pressed="${s === sx}">${esc(s.label)}</button>`).join('')}</div>
    <div class="mouth"><figure><div id="mside"></div><figcaption>From the side</figcaption></figure><figure><div id="mfront"></div><figcaption>From the front</figcaption></figure><div class="how" id="mhow"></div></div>
    <p class="small soft">Simplified drawings based on published descriptions of Standard German. Consonants borrow their lip shape from the sounds around them.</p></div></section>` : ''}
   ${formsView(c)}
-  <section class="sec"><div class="in cols"><div class="stack"><h2>In use</h2>${tapHint}${c.examples && c.examples.length ? `${exList(c)}` : '<p class="soft">No short examples in the source. Your own sentence is worth more anyway.</p>'}</div>
+  <section class="sec" id="s-use"><div class="in cols"><div class="stack"><h2>In use</h2>${tapHint}${c.examples && c.examples.length ? `${exList(c)}` : '<p class="soft">No short examples in the source. Your own sentence is worth more anyway.</p>'}</div>
   <div class="stack"><h2>What it means</h2><ul class="quotes" lang="de">${(c.means || []).slice(0, 4).map(m => `<li>${words(m)}</li>`).join('')}</ul>${web(c.src) ? `<p class="small soft">From <a href="${esc(c.src)}" target="_blank" rel="noopener">Wiktionary</a>, CC BY-SA. Compare in <a href="https://www.duden.de/suchen/dudenonline/${encodeURIComponent(c.word)}" target="_blank" rel="noopener">Duden</a>.</p>` : ''}</div></div></section>
   ${idiomView(c)}
-  ${c.family && c.family.length ? `<section class="sec"><div class="in"><h2>Word family</h2><p class="soft">Same verb, new beginning. Guess the meaning first, then open it.</p><div class="row fam" lang="de">${c.family.map(f => `<button type="button" data-a="family" data-v="${esc(f)}"><span><b>${esc(f.slice(0, -c.word.length))}</b>${esc(c.word)}</span></button>`).join('')}</div></div></section>` : ''}
+  ${c.family && c.family.length ? `<section class="sec" id="s-family"><div class="in"><h2>Word family</h2><p class="soft">Same verb, new beginning. Guess the meaning first, then open it.</p><div class="row fam" lang="de">${c.family.map(f => `<button type="button" data-a="family" data-v="${esc(f)}"><span><b>${esc(f.slice(0, -c.word.length))}</b>${esc(c.word)}</span></button>`).join('')}</div></div></section>` : ''}
   ${extras(c)}</article>`;
 }
-const extras = c => `<section class="sec"><div class="in cols"><div class="stack"><h2>Notes</h2><textarea data-k="note" aria-label="Notes" rows="4" placeholder="A trick to remember it, where you heard it">${esc(c.note)}</textarea></div>
+const extras = c => `<section class="sec" id="s-notes"><div class="in cols"><div class="stack"><h2>Notes</h2><textarea data-k="note" aria-label="Notes" rows="4" placeholder="A trick to remember it, where you heard it">${esc(c.note)}</textarea></div>
   <div class="stack"><h2>Videos</h2><form class="line" data-f="link"><input id="link" aria-label="Video link" placeholder="Paste a YouTube link"><button>Add</button></form><ul class="links">${(c.links || []).map((u, i) => `<li><a href="${esc(web(u))}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?/, ''))}</a><button type="button" class="quiet" data-a="unlink" data-v="${i}">Remove</button></li>`).join('')}</ul></div></div></section>
   <section class="sec"><div class="in"><details><summary>Get more examples from your own AI</summary><div class="cols"><div class="stack"><p>Copy this into Claude, ChatGPT or any other assistant you already use. No key or login needed here.</p><textarea id="prompt" readonly rows="6">${esc(prompt(c))}</textarea><div><button type="button" data-a="copyprompt">Copy</button></div></div>
   <form class="stack" data-f="ai"><label for="ai">Then paste its answer</label><textarea id="ai" rows="6"></textarea><div><button class="main">Add to card</button></div></form></div></details>
-  <div class="head"><div class="row">${beside(c)}</div><button type="button" class="quiet" data-a="delete">${S.sure ? 'Yes, delete this card and its notes' : 'Delete this card'}</button></div></div></section>`;
+  <div class="head"><div class="row">${beside(c)}</div><button type="button" class="quiet" data-a="delete">Delete this card</button></div></div></section>`;
 const beside = c => { const l = cards.filter(k => (k.pos === 'phrase') === (c.pos === 'phrase')), i = l.indexOf(c), a = (k, t) => k ? `<a class="btn" href="#word=${encodeURIComponent(k.id)}"><span class="soft">${t}</span> <span lang="de">${esc(k.word.length > 24 ? k.word.slice(0, 22) + '…' : k.word)}</span></a>` : ''; return a(l[i - 1], 'Previous') + a(l[i + 1], 'Next'); };
 function formsView(c) {
   let body = '';
@@ -109,12 +129,12 @@ function formsView(c) {
     const one = (c.cases || []).some(r => r[1]), many = (c.cases || []).some(r => r[2]);
     body = `<table lang="de"><tr><th></th>${one ? '<th>Singular</th>' : ''}${many ? '<th>Plural</th>' : ''}</tr>${(c.cases || []).map((r, i) => `<tr><th>${r[0]}</th>${one ? `<td>${r[1] ? A[i] + ' ' + esc(r[1]) : ''}</td>` : ''}${many ? `<td>${r[2] ? pl[i] + ' ' + esc(r[2]) : ''}</td>` : ''}</tr>`).join('')}</table>${one && many ? '' : `<p class="soft">Only used in the ${one ? 'singular' : 'plural'}.</p>`}`;
   } else if (c.pos === 'adj' && c.parts && c.parts.length > 1) body = `<div class="steps" lang="de">${c.parts.map((p, i) => `<span><small>${['', 'more', 'most'][i]}</small>${esc(p)}</span>`).join('')}</div>`;
-  return body ? `<section class="sec"><div class="in"><h2>Forms</h2>${body}</div></section>` : '';
+  return body ? `<section class="sec" id="s-forms"><div class="in"><h2>Forms</h2>${body}</div></section>` : '';
 }
 function idiomView(c) {
   const list = c.idioms || []; if (!list.length) return '';
   const i = Math.min(S.idi, list.length - 1), x = list[i];
-  return `<section class="sec"><div class="in"><h2>Redewendungen</h2><div class="row" lang="de">${list.slice(0, S.more ? 99 : 6).map((d, n) => `<button type="button" data-a="idi" data-v="${n}" aria-pressed="${n === i}">${esc(d.text)}</button>`).join('')}${list.length > 6 && !S.more ? `<button type="button" class="quiet" data-a="more">${list.length - 6} more</button>` : ''}</div>
+  return `<section class="sec" id="s-idioms"><div class="in"><h2>Redewendungen</h2><div class="row" lang="de">${list.slice(0, S.more ? 99 : 6).map((d, n) => `<button type="button" data-a="idi" data-v="${n}" aria-pressed="${n === i}">${esc(d.text)}</button>`).join('')}${list.length > 6 && !S.more ? `<button type="button" class="quiet" data-a="more">${list.length - 6} more</button>` : ''}</div>
   ${x.loaded ? `<div>${x.mean ? `<p style="font-size:20px" lang="de">${esc(x.mean)}</p>` : '<p>Wiktionary has no page for this one yet. Look it up, then write the meaning in your own words below.</p>'}${x.en && x.en.length ? `<p class="soft">${esc(x.en.join(', '))}</p>` : ''}</div>
   <div class="pair"><div class="stack"><h3>What the words say</h3>${shot(x.lit, 'lit', x.text)}<textarea data-k="ex" lang="de" rows="1" aria-label="Sentence with the idiom" placeholder="A sentence with the idiom">${esc(x.ex)}</textarea></div>
   <div class="stack"><h3>What it means</h3>${shot(x.real, 'real', x.mean || x.text)}<textarea data-k="plain" lang="de" rows="1" aria-label="The same sentence without the idiom" placeholder="The same thing without the idiom">${esc(x.plain)}</textarea></div></div>` : `<div><button type="button" class="main" data-a="loadidiom" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Looking up' : 'Show what it means'}</button></div>`}</div></section>${picker('lit')}${picker('real')}`;
@@ -136,14 +156,27 @@ function playMouth() { clearInterval(playing); const n = Mouth.sounds(card().ipa
 
 /* ---------- sound ---------- */
 const audio = new Audio(); audio.preservesPitch = true;
-function speak(text, rate) {
+// Your own voice: kept in memory only, gone when you leave the card
+let rec = null, mine = '';
+const recView = () => !window.MediaRecorder || !navigator.mediaDevices ? '' : rec ? '<button type="button" class="live" data-a="record">Stop recording</button>' : `<button type="button" data-a="record">${mine ? 'Record again' : 'Record yourself'}</button>${mine ? '<button type="button" data-a="mine">Hear me</button><button type="button" data-a="compare">Compare</button>' : ''}`;
+const drawRec = () => { const e = $('#rec'); if (e) e.innerHTML = recView(); };
+const mineAudio = new Audio(); const playMine = () => { if (mine) { mineAudio.src = mine; mineAudio.play().catch(() => {}); } };
+function dropMine() { if (rec) { rec.cancel = true; rec.stop(); } if (mine) URL.revokeObjectURL(mine); mine = ''; }
+async function record() {
+  if (rec) return rec.stop(); let st; try { st = await navigator.mediaDevices.getUserMedia({audio: true}); } catch (e) { return toast('No microphone access. Allow it in your browser to record yourself.'); }
+  audio.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); const m = rec = new MediaRecorder(st), parts = [], end = setTimeout(() => m.state === 'recording' && m.stop(), 15000);
+  m.ondataavailable = e => parts.push(e.data);
+  m.onstop = () => { clearTimeout(end); st.getTracks().forEach(t => t.stop()); rec = null; if (!m.cancel) { if (mine) URL.revokeObjectURL(mine); mine = URL.createObjectURL(new Blob(parts, {type: m.mimeType})); playMine(); } drawRec(); };
+  m.start(); drawRec();
+}
+function speak(text, rate, then) {
   const y = window.speechSynthesis; if (!y) return toast('This browser has no built-in voice.');
-  y.cancel(); const u = new SpeechSynthesisUtterance(text), vs = y.getVoices(), v = vs.find(v => /^de/i.test(v.lang)); u.lang = 'de-DE'; u.rate = rate; if (v) u.voice = v;
+  y.cancel(); const u = new SpeechSynthesisUtterance(text), vs = y.getVoices(), v = vs.find(v => /^de/i.test(v.lang)); u.lang = 'de-DE'; u.rate = rate; if (v) u.voice = v; if (then) u.onend = then;
   if (vs.length && !v) toast('No German voice is installed on this device, so this may sound wrong.'); y.speak(u);
 }
-function hear(c, rate) {
-  if (!c.audio) return speak(c.word.replace(/ …|…/g, ''), rate);
-  let fell = false; const back = () => { if (!fell) { fell = true; speak(c.word, rate); } };
+function hear(c, rate, then) {
+  if (!c.audio) return speak(c.word.replace(/ …|…/g, ''), rate, then);
+  let fell = false; const back = () => { if (!fell) { fell = true; speak(c.word, rate, then); } }; audio.onended = then || null;
   audio.onerror = back; audio.src = Wikt.audioUrl(c.audio); audio.defaultPlaybackRate = audio.playbackRate = rate; const p = audio.play(); if (p) p.catch(e => e.name !== 'AbortError' && back());
 }
 if (window.speechSynthesis) speechSynthesis.getVoices();
@@ -199,10 +232,10 @@ function closePeek() { if (!peek) return; peek = null; drawPeek(); if (peekFrom 
 async function find(q) {
   q = q.trim(); if (!q) return toast('Type a German word first.');
   const bare = q.replace(/^(der|die|das|sich)\s+/i, '').toLowerCase();
-  S.q = q; S.found = S.asphrase = null; S.busy = 'find'; render();
+  S.q = q; S.found = S.asphrase = S.english = null; S.busy = 'find'; hintN++; render();
   try {
     const {entries} = await Wikt.lookup(q); S.busy = '';
-    if (!entries.length) { if (/\s/.test(q)) S.asphrase = q; else toast(`Wiktionary has no German entry for “${q}”. Check the spelling.`); return render(); }
+    if (!entries.length) { if (/^[a-z][a-z' -]+$/i.test(q)) { const l = await Wikt.fromEnglish(q).catch(() => []); if (l.length) { S.found = l; S.english = q; return render(); } } if (/\s/.test(q)) S.asphrase = q; else toast(`Wiktionary has no German entry for “${q}”. Check the spelling.`); return render(); }
     if (entries.length === 1) return take(entries[0]);
     const have = cards.filter(c => c.word.toLowerCase() === bare); if (have.length && have.length >= entries.length) return go(have[0]);
     S.found = entries.slice(0, 6); render();
@@ -211,12 +244,15 @@ async function find(q) {
 async function take(e) {
   const id = `${e.word}|${e.pos}|${e.means[0] || ''}`, old = cards.find(c => c.id === id || (c.sample && c.word === e.word && c.pos === e.pos));
   if (old) return go(old);
-  S.busy = 'find'; render();
-  const c = {...e, id, sent: '', note: '', links: [], box: 0, due: today(), added: Date.now()}, jobs = [];
+  S.busy = 'find'; render(); const c = await build(e);
+  cards.unshift(c); S.busy = ''; S.found = null; S.q = ''; await save(c); go(c);
+}
+// Completes a Wiktionary entry with its verb table and a picture: a photo if there is one, then the given drawing, then one of ours
+async function build(e, scene) {
+  const c = {...e, id: `${e.word}|${e.pos}|${e.means[0] || ''}`, sent: '', note: '', links: [], box: 0, due: today(), added: Date.now()}, jobs = [];
   if (c.pos === 'verb') jobs.push(Wikt.forms(c.word).then(f => { if (f) c.forms = f; }));
   if (c.pictures && c.pictures.length) jobs.push(Wikt.pictures({files: c.pictures.slice(0, 1)}).then(async l => { if (l[0]) c.pic = await keep(l[0]); }));
-  await Promise.allSettled(jobs); fillArt(c);
-  cards.unshift(c); S.busy = ''; S.found = null; S.q = ''; await save(c); go(c);
+  await Promise.allSettled(jobs); if (!c.pic && scene) c.pic = {scene}; fillArt(c); return c;
 }
 const newPhrase = (word, ex) => ({id: 'phrase|' + word, word, pos: 'phrase', kind: 'Phrase', en: [], means: [], examples: ex ? [ex] : [], sent: '', note: '', links: [], box: 0, due: today(), added: Date.now()});
 function addMany(text) {
@@ -231,13 +267,14 @@ const go = c => { S.busy = ''; S.found = null; S.q = ''; const h = '#word=' + en
 /* ---------- optional AI help, by copy and paste ---------- */
 const prompt = c => { const i = (c.idioms || [])[S.idi]; return `I am learning German at an advanced level. The ${c.pos === 'phrase' ? 'phrase' : 'word'} is "${c.pos === 'noun' && c.article ? c.article + ' ' : ''}${c.word}"${c.en && c.en.length ? ` (${c.en.join(', ')})` : ''}.${c.sent ? `\nMy own sentence: "${c.sent}"` : ''}${i ? `\nThe idiom: "${i.text}"` : ''}
 Reply with only this JSON, nothing else:
-{"examples": ["three short, natural sentences in different situations"], "correction": "my sentence corrected, or empty if it is already right", "memory": "one short trick to remember it"${c.pos === 'phrase' ? ', "english": "what the phrase means in English", "plain": "the same thing in simple German"' : ''}${i ? ', "idiom_example": "a sentence using the idiom", "idiom_plain": "the same sentence without the idiom"' : ''}}`; };
+{"examples": ["three short, natural sentences in different situations"], "correction": "my sentence corrected, or empty if it is already right", "memory": "one short trick to remember it"${c.pos === 'phrase' ? ', "english": "what the phrase means in English", "plain": "the same thing in simple German"' : ''}${i ? ', "idiom_example": "a sentence using the idiom", "idiom_plain": "the same sentence without the idiom"' : ''}${c.pic ? '' : ', "picture": {"background": "blue", "items": [{"thing": "dog", "at": 30, "on": "ground", "size": "big"}, {"text": "Hallo", "at": 70, "on": "sky"}]}'}}${c.pic ? '' : `\nThe picture shows the meaning with 2 to 5 items. "at" is 0 to 100 from left to right, "on" is ground, middle or sky, "size" is small, medium or big, "background" is ${Compose.backgrounds.join(', ')}. "thing" must be one of: ${Compose.things.join(', ')}.`}`; };
 function addAI(text) {
   const c = card(); let j; try { j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch (e) { return toast('That is not the expected answer. Paste everything from the first { to the last }.'); }
   const str = x => typeof x === 'string' ? x.trim().slice(0, 300) : '';
   c.examples = [...(c.examples || []), ...(Array.isArray(j.examples) ? j.examples : []).map(str).filter(Boolean).slice(0, 5).map(t => ({t, ai: true}))];
   if (c.pos === 'phrase') { if (!(c.en || [])[0] && str(j.english)) c.en = [str(j.english)]; if (!(c.means || [])[0] && str(j.plain)) c.means = [str(j.plain)]; }
   const add = [str(j.correction) && str(j.correction) !== c.sent && 'Suggested sentence (AI): ' + str(j.correction), str(j.memory) && 'Memory trick (AI): ' + str(j.memory)].filter(Boolean);
+  const sc = Compose.tidy(j.picture); if (sc && !c.pic) { c.pic = {scene: sc}; c.nopic = false; }
   if (add.length) c.note = [c.note, ...add].filter(Boolean).join('\n');
   const i = (c.idioms || [])[S.idi]; if (i && i.loaded) { if (!i.ex) i.ex = str(j.idiom_example); if (!i.plain) i.plain = str(j.idiom_plain); }
   save(c); render(); toast('Added. AI text is marked, so check it before you learn it.');
@@ -281,8 +318,12 @@ function answer(v) {
   R.undo = {id: c.id, box: c.box, due: c.due, reps: c.reps, missed: R.missed.has(c.id)}; R.said = {v, ok, spelled};
   R.ids.shift(); c.reps = (c.reps || 0) + 1;
   if (ok) pass(c); else { R.missed.add(c.id); c.box = 1; c.due = today() + 1; c.reps--; R.ids.push(c.id); }
-  R.last = c; save(c); render(); const n = $('[data-a=revnext]'); if (n) n.focus();
+  R.last = c; save(c); countDay(); render(); const n = $('[data-a=revnext]'); if (n) n.focus();
 }
+// How many cards you answered on each day
+const days = () => { try { return JSON.parse(localStorage.germanlabDays || '{}'); } catch (e) { return {}; } };
+function countDay() { const d = days(), t = today(); d[t] = (d[t] || 0) + 1; for (const k in d) if (k < t - 60) delete d[k]; try { localStorage.germanlabDays = JSON.stringify(d); } catch (e) {} }
+function week() { const d = days(), t = today(), l = [6, 5, 4, 3, 2, 1, 0].map(n => ({n: d[t - n] || 0, day: new Date(Date.now() - n * 864e5).toLocaleDateString('en', {weekday: 'short'})})), max = Math.max(...l.map(x => x.n)); return max ? `<div class="week" role="img" aria-label="Answers in the last seven days: ${l.map(x => x.day + ' ' + x.n).join(', ')}">${l.map(x => `<div><b>${x.n || ''}</b><i style="height:${Math.max(4, x.n / max * 64)}px"></i><span>${x.day}</span></div>`).join('')}</div>` : ''; }
 function pass(c) { R.done++; if (!R.missed.has(c.id) && isDue(c)) { c.box = Math.min((c.box || 0) + 1, WAIT.length - 1); c.due = today() + WAIT[c.box]; } }
 // "I was right": puts the card back as it was and counts the answer
 function overrule() { const u = R.undo, c = R.last; if (!u || !R.said || R.said.ok) return; Object.assign(c, {box: u.box, due: u.due, reps: (u.reps || 0) + 1}); if (!u.missed) R.missed.delete(c.id); R.ids.splice(R.ids.lastIndexOf(c.id), 1); R.said = {...R.said, ok: true, spelled: true, mine: true}; pass(c); save(c); render(); const n = $('[data-a=revnext]'); if (n) n.focus(); }
@@ -290,12 +331,12 @@ const back = c => { const d = c.due - today(); return d < 1 ? '' : d === 1 ? 'Ba
 function reviewView() {
   if (!cards.length) return '<div class="rev"><h1>Nothing to review yet</h1><p>Add your first word, then come back.</p><div><a class="btn main" href="#words">Add a word</a></div></div>';
   if (!R) startReview(false);
-  if (!R.total) { const d = Math.min(...cards.map(c => c.due)) - today(); return `<div class="rev"><h1>All caught up</h1><p>Your next word is due ${d === 1 ? 'tomorrow' : `in ${d} days`}.</p><div><button type="button" class="main" data-a="extra">Practise anyway</button></div></div>`; }
+  if (!R.total) { const d = Math.min(...cards.map(c => c.due)) - today(); return `<div class="rev"><h1>All caught up</h1><p>Your next word is due ${d === 1 ? 'tomorrow' : `in ${d} days`}.</p><div><button type="button" class="main" data-a="extra">Practise anyway</button></div>${week()}</div>`; }
   const bar = `<div class="meter"><span style="width:${R.done / R.total * 100}%"></span></div>`;
-  if (!R.q) return `<div class="rev">${bar}<h1>Done for now</h1><p>${R.total} ${R.total === 1 ? 'card' : 'cards'} reviewed${R.missed.size ? `, ${R.missed.size} coming back tomorrow` : ', all right the first time'}.</p>${R.missed.size ? `<div><h2>Worth another look</h2><ul class="quotes">${[...R.missed].map(id => cards.find(c => c.id === id)).filter(Boolean).map(c => `<li><a href="#word=${encodeURIComponent(c.id)}" lang="de">${esc((c.article ? c.article + ' ' : '') + c.word)}</a> <span class="soft">${esc((c.en || []).join(', '))}</span></li>`).join('')}</ul></div>` : ''}<div class="row"><a class="btn main" href="#words">Back to words</a><button type="button" data-a="extra">Another round</button></div></div>`;
+  if (!R.q) return `<div class="rev">${bar}<h1>Done for now</h1><p>${R.total} ${R.total === 1 ? 'card' : 'cards'} reviewed${R.missed.size ? `, ${R.missed.size} coming back tomorrow` : ', all right the first time'}.</p>${R.missed.size ? `<div><h2>Worth another look</h2><ul class="quotes">${[...R.missed].map(id => cards.find(c => c.id === id)).filter(Boolean).map(c => `<li><a href="#word=${encodeURIComponent(c.id)}" lang="de">${esc((c.article ? c.article + ' ' : '') + c.word)}</a> <span class="soft">${esc((c.en || []).join(', '))}</span></li>`).join('')}</ul></div>` : ''}<div class="row"><a class="btn main" href="#words">Back to words</a><button type="button" data-a="extra">Another round</button></div>${week()}</div>`;
   const q = R.q, a = R.said, c = a ? R.last : null;
   return `<div class="rev">${bar}${q.pic ? `<div class="pic">${pic(q.pic, '')}</div>` : ''}<div><p class="ask" ${q.de ? 'lang="de"' : ''}>${esc(q.ask)}</p><p class="soft">${esc(q.hint)}</p>${q.ear && !a ? '<div class="row" style="margin-top:14px"><button type="button" class="main" data-a="ear">Play</button><button type="button" data-a="earslow">Slowly</button></div>' : ''}</div>
-  ${q.near && !a ? '<p role="status"><b>Almost.</b> One letter is off. Try once more.</p>' : ''}${q.opts ? `<div class="opts" lang="de">${q.opts.map(o => `<button type="button" data-a="choose" data-v="${esc(o)}" ${a ? 'disabled' : ''} class="${a && o === q.ans ? 'right' : a && o === a.v ? 'wrong' : ''}">${esc(o)}</button>`).join('')}</div>` : a ? '' : `<form class="stack" data-f="answer"><div class="line"><input id="ans" lang="de" aria-label="Your answer" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="main">Check</button></div><div class="row umlaut">${['ä', 'ö', 'ü', 'ß'].map(k => `<button type="button" data-a="key" data-v="${k}">${k}</button>`).join('')}</div></form>`}
+  ${q.near && !a ? '<p role="status"><b>Almost.</b> One letter is off. Try once more.</p>' : ''}${q.opts ? `<div class="opts" lang="de">${q.opts.map((o, n) => `<button type="button" data-a="choose" data-v="${esc(o)}" data-n="${n + 1}" ${a ? 'disabled' : ''} class="${a && o === q.ans ? 'right' : a && o === a.v ? 'wrong' : ''}">${esc(o)}</button>`).join('')}</div>` : a ? '' : `<form class="stack" data-f="answer"><div class="line"><input id="ans" lang="de" aria-label="Your answer" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="main">Check</button></div><div class="row umlaut">${['ä', 'ö', 'ü', 'ß'].map(k => `<button type="button" data-a="key" data-v="${k}">${k}</button>`).join('')}</div></form>`}
   <div role="status">${a ? `<div class="say"><b>${a.ok ? 'Correct' : 'Not yet'}: <span lang="de">${esc(q.ans)}</span></b>${a.ok ? `<p class="soft">${a.spelled ? '' : 'Mind the spelling with ä, ö, ü or ß. '}${R.missed.has(c.id) ? 'Back tomorrow.' : back(c)}</p>` : `<p>You ${q.opts ? 'chose' : 'wrote'} “${esc(a.v)}”. This card comes back in a moment.</p>`}</div>` : ''}</div>
   ${a ? `<div class="row"><button type="button" class="main" data-a="revnext">Next</button><button type="button" data-a="revhear">Listen</button>${a.ok || q.opts ? '' : '<button type="button" data-a="overrule">I was right</button>'}<a class="btn" href="#word=${encodeURIComponent(c.id)}">Open card</a></div>` : ''}</div>`;
 }
@@ -330,33 +371,37 @@ const act = {
   peek: (v, b) => { const line = b.closest('#peek') ? peek.sentence : b.parentElement.textContent; const gap = b.previousSibling; openPeek(v, line, b.closest('#peek') ? null : b, !!b.closest('#peek') || !b.previousElementSibling || /[.!?:„“]/.test(gap ? gap.textContent : '')); }, unpeek: closePeek,
   peekhear: v => hear(peek.list[v], 1),
   peektake: v => { const e = peek.list[v], t = peek.sentence.trim(), known = (e.examples || []).some(x => exText(x) === t); peek = null; drawPeek(); take({...e, examples: known || t.split(/\s+/).length < 3 ? e.examples : [t, ...(e.examples || [])]}); },
-  delete: async () => { if (!S.sure) { S.sure = true; return render(); } const c = card(); clearTimeout(saves[c.id]); delete saves[c.id]; cards = cards.filter(x => x !== c); await Store.del(c.id); location.hash = '#words'; toast('Card deleted.'); },
-  show: v => { S.show = v; render(); }, backup, restore: () => $('#restore').click(),
+  delete: async () => { const c = card(), at = cards.indexOf(c); clearTimeout(saves[c.id]); delete saves[c.id]; cards = cards.filter(x => x !== c); await Store.del(c.id); location.hash = '#words'; toast(`Deleted ${c.word.length > 30 ? 'the card' : '„' + c.word + '“'}.`, async () => { cards.splice(at, 0, c); await save(c); go(c); }); },
+  undo: () => { const f = undo; undo = null; $('#toast').classList.remove('on'); if (f) f(); },
+  show: v => { S.show = v; render(); }, sugg: v => find(v), english, help: () => { S.help = true; render(); scrollTo(0, 0); }, helpoff: () => { S.help = false; try { localStorage.germanlabHelp = 1; } catch (e) {} render(); },
+  install: async () => { const p = S.install; S.install = null; render(); if (p) p.prompt(); }, jump: v => { const e = $('#' + v); if (e) e.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); }, record, mine: () => playMine(), compare: () => hear(card(), 1, playMine), backup, restore: () => $('#restore').click(),
   extra: () => { startReview(true); render(); }, choose: v => answer(v), overrule, ear: () => hear(cards.find(c => c.id === R.ids[0]), 1), earslow: () => hear(cards.find(c => c.id === R.ids[0]), .6),
   revnext: () => { ask(); render(); const i = $('#ans'); if (i) i.focus(); if (R.q && R.q.ear) act.ear(); }, revhear: () => hear(R.last, 1),
   key: v => { const i = $('#ans'); i.setRangeText(v, i.selectionStart, i.selectionEnd, 'end'); i.focus(); }
 };
-Object.assign(act, Bench.act);
+Object.assign(act, Bench.act, Importer.act, {checked: () => { const c = card(); delete c.ai; c.examples = (c.examples || []).map(exText); save(c); render(); toast('Marked as checked.'); }});
+Importer.start({cards: () => cards, today, toast, words, build, lookup: Wikt.lookup, phrase: newPhrase, many: addMany, dueToday: () => cards.filter(isDue).length < 6 ? 0 : 6, add: async c => { cards.unshift(c); await save(c); }, redraw: () => S.view === 'import' && render()});
 Bench.start(() => S.view === 'lab' && render(), {lookup: Wikt.lookup, offline: () => toast(offline), find: v => act.family(v)});
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && act[b.dataset.a]) act[b.dataset.a](b.dataset.v, b); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closePeek(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePeek(); if (S.view === 'review' && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { const b = $(`.opts [data-n="${e.key}"]:not(:disabled)`); if (b) b.click(); } });
 document.addEventListener('input', e => {
-  const k = e.target.dataset.k, c = card(); if (e.target.id === 'find') S.q = e.target.value; if (e.target.id === 'deckq') { S.deckq = e.target.value; filterDeck(); } if (!k || !c) return;
+  const k = e.target.dataset.k, c = card(); if (e.target.id === 'find') { S.q = e.target.value; if (S.found || S.asphrase) { S.found = S.asphrase = null; document.querySelectorAll('.pickword').forEach(x => x.remove()); } filterDeck(); hint(); } if (!k || !c) return;
   if (k === 'ex' || k === 'plain') c.idioms[S.idi][k] = e.target.value; else if (k === 'plain0') c.means = [e.target.value]; else if (k === 'en0') c.en = [e.target.value]; else c[k] = e.target.value;
   c.touched = true; saveSoon(c); if (k === 'sent' && S.gram) { S.gram = null; const g = $('.gram'); if (g) g.remove(); }
 });
 document.addEventListener('submit', e => {
   const f = e.target.dataset.f; if (!f) return; e.preventDefault();
-  if (f === 'find') find($('#find').value); if (f === 'answer') answer($('#ans').value); if (f === 'ai') addAI($('#ai').value); if (f === 'many') addMany($('#many').value);
+  if (f === 'find') find($('#find').value); if (f === 'answer') answer($('#ans').value); if (f === 'ai') addAI($('#ai').value); 
   if (f === 'photos') { S.pick.q = $('#photos').value; findPics({search: S.pick.q}); }
   if (f === 'link') { const u = $('#link').value.trim(), c = card(); if (!web(u)) return toast('Paste the full link, starting with https://'); (c.links = c.links || []).push(u); save(c); render(); }
 });
 $('#file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f || !S.pick) return; try { const src = await shrink(f), c = card(); slotSet(c, S.pick.slot, {src}); S.pick = null; save(c); render(); } catch (x) { toast('This picture could not be read. Try a JPG or PNG.'); } };
+$('#subs').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) Importer.readFile(f); };
 $('#restore').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); };
 
 function render() {
   const f = document.activeElement, key = f && f.dataset && f.dataset.a ? `[data-a="${f.dataset.a}"][data-v="${CSS.escape(f.dataset.v || '')}"]` : f && f.id ? '#' + f.id : '';
-  app.innerHTML = S.view === 'word' && card() ? wordView(card()) : S.view === 'lab' ? Bench.view() : S.view === 'review' ? reviewView() : home();
+  app.innerHTML = S.view === 'word' && card() ? wordView(card()) : S.view === 'lab' ? Bench.view() : S.view === 'import' ? Importer.view() : S.view === 'review' ? reviewView() : home();
   document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#' + (S.view === 'word' ? 'words' : S.view) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('#due').textContent = cards.filter(isDue).length || '';
   if (S.view === 'word') showSound(S.snd, true); if (S.view === 'words') filterDeck();
@@ -364,12 +409,14 @@ function render() {
 }
 function route() {
   if (peek) { peek = null; drawPeek(); }
-  const h = decodeURIComponent(location.hash.slice(1)); clearInterval(playing); S.pick = null; S.sure = false; S.gram = S.exbad = null; pose = null;
+  const h = decodeURIComponent(location.hash.slice(1)); clearInterval(playing); S.pick = null; S.sure = false; S.gram = S.exbad = null; pose = null; dropMine();
   if (h.startsWith('word=')) { const id = h.slice(5); if (!cards.some(c => c.id === id)) { location.replace('#words'); return; } Object.assign(S, {view: 'word', id, snd: 0, idi: 0, more: false}); }
-  else { S.view = ['lab', 'review'].includes(h) ? h : 'words'; if (h === 'review') R = null; }
+  else { S.view = ['lab', 'review', 'import'].includes(h) ? h : 'words'; if (h === 'review') R = null; }
   render(); scrollTo(0, 0); if (S.view === 'word') leadPic(card());
 }
 addEventListener('hashchange', route);
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.install = e; if (S.view === 'words' && document.activeElement.id !== 'find') render(); });
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 (async () => {
   try { cards = (await Store.all()).sort((a, b) => (b.added || 0) - (a.added || 0)); } catch (e) {}
   let seeded; try { seeded = localStorage.germanlabSeeded; } catch (e) {}
