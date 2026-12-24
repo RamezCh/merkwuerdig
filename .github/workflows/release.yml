@@ -1,0 +1,65 @@
+# Every push is tested. On main, a version that passes is released on GitHub and goes online.
+name: Test and release
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12', cache: pip, cache-dependency-path: tests/requirements.txt}
+      - run: pip install -r tests/requirements.txt
+      - run: playwright install --with-deps chromium
+      - run: pytest tests -q
+
+  release:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release a new version with its ZIP
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          v="v$(sed -n "s/^self.VERSION = '\(.*\)';/\1/p" js/version.js)"
+          if gh release view "$v" >/dev/null 2>&1; then echo "$v is already released"; exit 0; fi
+          git archive --format=zip --prefix=merkwuerdig/ -o merkwuerdig.zip HEAD
+          node -e "global.self = global; require('./js/version.js'); console.log(CHANGES[0].en.map(x => '- ' + x).join('\n') + '\n\nUnpack the ZIP and open index.html in Chrome or Edge.')" > notes.md
+          gh release create "$v" merkwuerdig.zip --target "$GITHUB_SHA" --title "Merkwürdig $v" --notes-file notes.md
+
+  # Only when Settings > Pages > Source is "GitHub Actions". With "Deploy from a branch" GitHub publishes by itself, without waiting for the tests.
+  pages:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions: {contents: read, pages: write, id-token: write}
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: how
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          type=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type || echo unknown)
+          echo "type=$type" >> "$GITHUB_OUTPUT"
+          if [ "$type" != workflow ]; then echo "::notice::Pages publishes from the branch. Set Settings > Pages > Source to GitHub Actions so that only tested versions go online."; fi
+      - if: steps.how.outputs.type == 'workflow'
+        run: mkdir site && git archive HEAD | tar x -C site
+      - if: steps.how.outputs.type == 'workflow'
+        uses: actions/upload-pages-artifact@v3
+        with: {path: site}
+      - if: steps.how.outputs.type == 'workflow'
+        id: deploy
+        uses: actions/deploy-pages@v4

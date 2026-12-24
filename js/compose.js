@@ -46,6 +46,7 @@ const SIZE = {small: .62, medium: 1, big: 1.5}, num = (x, d) => Number.isFinite(
 const plain = s => String(s ?? '').toLowerCase().trim().replace(/^(a|an|the) /, '');
 // Keeps only what can be drawn. Returns null when nothing is left.
 function tidy(sc) {
+  if (sc && typeof sc.idiom === 'string' && window.IDIOM_ART && IDIOM_ART[sc.idiom]) return {idiom: sc.idiom};
   if (!sc || typeof sc !== 'object' || !Array.isArray(sc.items)) return null;
   const items = sc.items.slice(0, 9).map(i => {
     if (!i || typeof i !== 'object') return null; const o = {at: clamp(num(i.at, 50), 0, 100), on: ['ground', 'middle', 'sky'].includes(i.on) ? i.on : 'ground', size: SIZE[i.size] ? i.size : 'medium'};
@@ -55,7 +56,8 @@ function tidy(sc) {
   return items.length ? {background: BG[sc.background] ? sc.background : 'blue', items} : null;
 }
 function svg(raw, label) {
-  const sc = tidy(raw); if (!sc) return ''; const [bg, fl] = BG[sc.background], night = sc.background === 'night';
+  const sc = tidy(raw); if (!sc) return ''; if (sc.idiom) { const [c, art] = IDIOM_ART[sc.idiom], [bg, fl] = BG[c]; return `<svg viewBox="0 0 320 250" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${E(label || 'Drawing')}"><rect width="320" height="250" fill="${bg}"/><rect y="200" width="320" height="50" fill="${fl}"/>${art}</svg>`; }
+  const [bg, fl] = BG[sc.background], night = sc.background === 'night';
   const px = at => 24 + at * 2.72, things = sc.items.filter(i => i.thing).map(i => { const id = NAMES[i.thing], [t, b, w] = BOX[id] || [-40, 30, 30], k = Math.min(1.5 * SIZE[i.size], 178 / (b - t), 132 / w); return {...i, id, t, b, w, k, x: px(i.at)}; });
   // Whatever the description says, things on the same level never cover each other: shrink them if they don't fit, then push them apart
   for (const on of ['ground', 'middle', 'sky']) {

@@ -37,7 +37,7 @@ In detail:
 - **Pronunciation:** every German sound on its own, with a recording, the mouth from the side and the front, and tips. Record yourself and the app measures the sound: for vowels it shows where your tongue and lips probably were and what to change, for hissing sounds how dark or sharp they are and whether your voice was on. 165 word pairs that differ in one sound (Kirche and Kirsche) train your ear and your mouth.
 - **By place:** a phrasebook you can learn from. Twelve places (getting by, small talk, supermarket, out and about, offices and your flat, presentations, university and school, work, tech, doctor, working in medicine, gym), each with words, ready-made sentences and Redewendungen. Tap a line to hear it, add it to learn it. The search box finds these sentences too, in German or English. Eight sets of first words are there for beginners.
 - **Say it:** side and front view of the mouth for every sound, and the whole word in motion. Record yourself and compare; the recording never leaves your browser.
-- **Redewendungen:** what the words say next to what they mean, with your own pictures and a plain version.
+- **Redewendungen:** a drawing of what the words literally say next to what they mean, with your own pictures and a plain version.
 - **Phrases:** 30 to start with, each with plain German, tone and an example. Paste a list to add your own.
 - **From your own text:** open a subtitle file or paste lines, copy the ready-made request into Claude, ChatGPT or another assistant, and paste its answer back. The app finds the cards, shows a preview, checks single words against Wiktionary and draws the pictures the AI describes. No key needed.
 - **Word lab:** drag beginnings and endings onto words and watch the result. Missions, free play and a table of what you have discovered. Unknown mixes can be checked in Wiktionary. Plus two drag games: where a prefix goes in a sentence, and der/die/das.
@@ -88,7 +88,15 @@ This covers the app itself: its code, drawings and exercises. Dictionary text fr
 
 ## Files
 
-`js/wiktionary.js` reads entries, `js/mouth.js` holds the sounds and drawings, `js/lab.js` the word lab's content, `js/scenes.js` its drawings, `js/bench.js` how it behaves, `js/phrases.js` the starter phrases, `js/sets.js` the first words, `js/lessons.js` the grammar lessons (the format is explained at the top) and `js/lessons-de.js` their German version, `js/learn.js` lessons, idioms and level checks, `js/home.js` the home page, `js/folder.js` saving to a folder, `js/i18n.js` and `js/de.js` the German version of all texts, `js/situations.js` the situations and `js/situation-scenes.js` their pictures, `js/import.js` the importer, `js/compose.js` drawings from descriptions, `js/store.js` saves cards, `js/app.js` is the interface. Plain scripts, no build step.
+`js/wiktionary.js` reads entries, `js/mouth.js` holds the sounds and drawings, `js/lab.js` the word lab's content, `js/scenes.js` its drawings, `js/bench.js` how it behaves, `js/phrases.js` the starter phrases, `js/sets.js` the first words, `js/lessons.js` the grammar lessons (the format is explained at the top) and `js/lessons-de.js` their German version, `js/learn.js` lessons, idioms and level checks, `js/home.js` the home page, `js/folder.js` saving to a folder, `js/i18n.js` and `js/de.js` the German version of all texts, `js/situations.js` the situations and `js/situation-scenes.js` their pictures, `js/import.js` the importer, `js/compose.js` drawings from descriptions, `js/idiom-art.js` the idiom pictures, `js/version.js` the version and its list of changes, `js/store.js` saves cards, `js/app.js` is the interface. Plain scripts, no build step.
+
+## Tests and releases
+
+`pip install -r tests/requirements.txt && playwright install chromium`, then `pytest tests`.
+
+Every push to `main` runs the tests on GitHub. To release a new version, raise `VERSION` in `js/version.js` and add an entry to `CHANGES` there. When the tests pass, GitHub creates the release with its ZIP. Raise the version whenever a file of the app changes: installed copies only notice an update by its number.
+
+Under Settings > Pages, set the source to "GitHub Actions". Then only versions that pass the tests go online.
 
 ## How the sound measurement works
 

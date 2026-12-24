@@ -73,27 +73,53 @@ function sounds(ipa) {
   }
   return out;
 }
-const spline = p => { let d = 'M' + p[0]; for (let i = 0; i < p.length - 1; i++) { const a = p[i-1] || p[i], b = p[i], c = p[i+1], e = p[i+2] || c; d += `C${b[0]+(c[0]-a[0])/6},${b[1]+(c[1]-a[1])/6} ${c[0]-(e[0]-b[0])/6},${c[1]-(e[1]-b[1])/6} ${c}`; } return d; };
+const spline = p => { let d = ''; for (let i = 0; i < p.length - 1; i++) { const a = p[i-1] || p[i], b = p[i], c = p[i+1], e = p[i+2] || c; d += `C${(b[0]+(c[0]-a[0])/6).toFixed(1)} ${(b[1]+(c[1]-a[1])/6).toFixed(1)} ${(c[0]-(e[0]-b[0])/6).toFixed(1)} ${(c[1]-(e[1]-b[1])/6).toFixed(1)} ${c[0].toFixed(1)} ${c[1].toFixed(1)}`; } return d; };
+// What the drawings add to a pose: where the air goes (0 stopped, 1 mouth, 2 nose) and whether the voice is on
+for (const k of new Set(Object.values(S))) { k.pose.a = k.air === 'Nose' ? 2 : /^Stopped/.test(k.air) ? 0 : 1; k.pose.s = k.voice; }
+/* ---------- the side view: a cut through the middle of the head, 300 by 280 ---------- */
+const at2 = (x, y) => x < 50 ? [40, 148] : x < 70 ? [62, 152] : [82 + (x - 81) * 1.2, 103 + (y - 79) * 1.35], round = l => l.map(n => +n.toFixed(1)).join(' ');
+const surface = t => [0, 2, 4, 6].map(i => at2(Math.max(t[i], 70.5), t[i + 1]));
+const REST = surface(T.rest);
 function side(p, at) {
-  const t = p.t, pts = [[t[0],t[1]],[t[2],t[3]],[t[4],t[5]],[t[6],t[7]]], x = -p.p, j = p.j, gap = p.h * .9, ly = 106 + gap - p.b * 7, lx = x + p.b * 9, v = p.v, mix = (a, b) => a + (b - a) * v;
-  return `<svg viewBox="0 0 250 224" role="img" aria-label="Side view: tongue, lips and soft palate"><g class="skin"><path d="M62 0Q52 38 28 64q-8 10 9 14 6 1 9 4l-1 10 16 12 18-12Q100 74 140 73l62 9V0z"/><path d="M212 62q-6 82-2 162h40V62z"/><path d="M52 ${112+j}q-9 10-5 20-8 6-2 22 6 20 32 30l24 24v16h112v-22L110 178 78 156 70 ${120+j}z"/></g>
-<path class="nose" d="M74 58q52-28 136-6v22q-40-14-70-12-34 0-60 12-14-6-6-16z"/>
-<path class="palate" d="M142 73q24-1 ${mix(44,34)} ${mix(9,16)}l${mix(22,10)} ${mix(3,18)}q${mix(0,2)} ${mix(8,16)}-${mix(8,6)} ${mix(8,18)}-3 ${mix(10,8)}-${mix(10,9)} ${mix(8,6)}-6-4-${mix(8,5)}-${mix(12,16)}Q${mix(166,160)} ${mix(87,86)} 140 83z"/>
-<path class="tooth" d="M60 97h11l-3 17h-5z"/><path class="tooth" d="M61 ${136+j*.9-p.b*4}l2-17h6l3 18z"/>
-<path class="tongue" d="${spline([[84,170],...pts,[190,166],[196,214]])}L112 204Z"/>
-<ellipse class="lip" cx="${49+x}" cy="99" rx="${11+p.p*.35}" ry="7"/><ellipse class="lip" cx="${50+lx}" cy="${ly+7}" rx="${11+p.p*.35}" ry="7.5"/>
-${at ? `<circle class="at" cx="${at[0]}" cy="${at[1]}" r="11"/>` : ''}</svg>`;
+  const v = p.v, mix = (a, b) => a.map((x, i) => x + (b[i] - x) * v), J = p.j * 1.35, f = p.p, L = p.b ? 3 - p.b * 1 : p.h * 1.15, ly = 149 + L * (1 - p.b), lx = p.b * 17 - f * .9, q = surface(p.t), [a, b, c, d] = q;
+  // The body of the tongue: from its root over back, middle and front to the tip and underneath
+  const root = Math.min(222, Math.max(d[0] + 13, 203)), low = [[root, Math.max(d[1] + 40, 205)], [208, 240]], tip = [a[0] - 3, a[1] + 5], under = [[a[0] + 5, a[1] + 14], [Math.max(a[0] + 20, 98), Math.min(a[1] + 44, 208)]];
+  const body = `M${round(a)}${spline([a, b, c, d, ...low])}Q204 262 172 254Q140 246 118 ${(226 + J * .4).toFixed(1)}${spline([[118, 226 + J * .4], under[1], under[0], tip, a])}Z`;
+  const vel = mix([164, 90, 184, 87, 206, 92, 227, 103, 226, 112, 221, 117, 214, 119, 214, 130, 211, 138, 206, 137, 202, 134, 203, 122, 194, 116, 184, 110, 174, 106, 164, 104], [164, 90, 184, 94, 203, 112, 210, 138, 212, 148, 212, 160, 206, 164, 200, 166, 197, 158, 195, 150, 191, 136, 180, 118, 174, 112, 171, 108, 168, 106, 164, 104]);
+  const V = `M${round(vel.slice(0, 2))}` + [2, 8, 14, 20, 26].map(i => 'C' + round(vel.slice(i, i + 6))).join('') + 'Z';
+  // Air: through the nose, or over the tongue and out between the lips
+  const hi = t => [t[0], Math.max(t[1] - 11, t[0] < 95 ? 137 : 106)], air = Math.round(p.a) === 2 ? 'M217 238C220 190 222 150 220 122C214 92 176 78 134 72C100 68 74 84 56 100L36 122' : Math.round(p.a) === 1 ? `M217 238C219 214 ${round([Math.min(217, d[0] + 26), d[1] + 26])} ${round([d[0] + 9, d[1] - 4])}${spline([[d[0] + 9, d[1] - 4], hi(c), hi(b), [78, Math.max(150, Math.min(a[1] - 6, 153 + J / 2))], [50, 149 + Math.max(L, 3) / 2], [18 - f, 150 + Math.max(L, 3) / 2]])}` : '';
+  return `<svg viewBox="0 0 300 280" role="img" aria-label="Side view: tongue, lips and soft palate"><path class="cav" d="M58 96H232V280H196L170 268 118 221 84 ${(197 + J).toFixed(1)}L76 ${(180 + J).toFixed(1)}H62z"/>
+<path class="skin" d="M206 280V236L170 262 118 214 82 ${(190 + J).toFixed(1)}L76 ${(174 + J).toFixed(1)}H62L${(56 + lx * .5).toFixed(1)} ${(ly + 14).toFixed(1)}L${(46 + lx * .6).toFixed(1)} ${(ly + 20).toFixed(1)}C${round([52, ly + 28, 41, ly + 34, 38, ly + 44])}C${round([35, ly + 62, 54, ly + 74, 80, ly + 78])}C120 ${(ly + 84).toFixed(1)} 144 262 148 280z"/>
+<path class="skin" d="M84 0C80 26 68 42 56 60 46 74 24 90 21 99 19 107 29 111 41 111 46 112 47 115 45 121L56 131 60 132 77 132C86 132 84 124 92 116 106 102 126 99 146 100L166 104 166 84 232 74 232 280H300V0z"/>
+<path class="air" d="M42 109C52 92 66 78 86 66 122 48 190 52 232 76V104L166 91C132 82 102 86 86 95 72 103 62 111 52 111z"/>
+<path class="palate" d="${V}"/><path class="bone" d="M80 126C86 112 104 99 146 97L166 99"/>
+<path class="tongue" d="${body}"/><path class="palate" d="M208 238C200 232 199 220 206 213 211 220 213 230 208 238z"/>
+<path class="tooth" d="M61 130C66 127 72 127 77 130L72 150Q68 155 65 150z"/><path class="tooth" d="M64 ${round([176 + J])}L67 ${round([157 + J])}Q70 ${round([152 + J])} 74 ${round([157 + J])}L78 ${round([176 + J])}z"/>
+<path class="lip" d="M${round([46 - f * .3, 119])}C${round([38 - f, 124, 29 - f * 1.3, 131, 32 - f * 1.3, 140])}C${round([35 - f * 1.2, 149, 48 - f * .6, 150, 59, 143])}L60 131z"/>
+<path class="lip" d="M${round([59 + lx * .4, ly + 5])}C${round([50 + lx, ly - 2, 35 + lx * 1.2, ly, 33 + lx * 1.2, ly + 9])}C${round([32 + lx, ly + 17, 39 + lx * .6, ly + 21, 46 + lx * .6, ly + 21])}L62 ${round([ly + 22])}z"/>
+<path class="restline" d="M${round(REST[0])}${spline(REST)}"/><path class="top" d="M${round(tip)}${spline([tip, a, b, c, d])}"/>
+${air ? `<path class="flow" d="${air}"/><path class="flowhead" d="${Math.round(p.a) === 2 ? 'M27 132l16-4-11-11z' : `M${round([8 - f, 150 + Math.max(L, 3) / 2])}l15-7v14z`}"/>` : ''}${p.s > .5 ? '<path class="hum" d="M240 246q7 9 0 18M249 240q11 15 0 30M258 234q16 21 0 42"/>' : ''}
+${at ? `<circle class="at" cx="${round([at2(...at)[0]])}" cy="${round([at2(...at)[1]])}" r="13"/>` : ''}</svg>`;
 }
+/* ---------- the front view: a close look at the mouth, 300 by 280 ---------- */
 let uid = 0;
+// A closed curve through left corner, top, right corner and bottom. q: how round the corners are
+const oval = (w, up, down, q, cy, bow = 0) => { const k = .56, cu = up * q, cd = down * q, x = n => (150 + n).toFixed(1), y = n => (cy + n).toFixed(1), m = bow ? w * .2 : 0;
+  return `M${x(-w)} ${y(0)}C${x(-w * (1 - .16 * (1 - q)))} ${y(-cu)} ${x(-m - w * k * .75)} ${y(-up)} ${x(-m)} ${y(-up)}${bow ? `Q${x(0)} ${y(-up + bow * 1.9)} ${x(m)} ${y(-up)}` : ''}C${x(m + w * k * .75)} ${y(-up)} ${x(w * (1 - .16 * (1 - q)))} ${y(-cu)} ${x(w)} ${y(0)}C${x(w * (1 - .1 * (1 - q)))} ${y(cd)} ${x(w * k)} ${y(down)} ${x(0)} ${y(down)}S${x(-w * (1 - .1 * (1 - q)))} ${y(cd)} ${x(-w)} ${y(0)}z`; };
+const TEETH = [[-11, 21], [11, 21], [-31, 17], [31, 17], [-48, 16], [48, 16], [-64, 15], [64, 15]];
 function front(p) {
-  const {w, h, b} = p, rnd = p.p / 9, W = w + 15 - rnd * 1, up = 15 + rnd * 2, lo = 19 + rnd * 2, cy = 92, bow = 6 * (1 - rnd * .5), k = .45 + rnd * .13, top = cy - h, bot = cy + h - b * 4, tg = Math.max(0, p.t[3] - 88);
-  const inner = `M${125-w} ${cy}C${125-w+w*(.62-k*.9)} ${top-h*rnd*.15} ${125-w*k} ${top} 125 ${top}S${125+w-w*(.62-k*.9)} ${top-h*rnd*.15} ${125+w} ${cy}C${125+w-w*(.62-k*.9)} ${bot+h*rnd*.15} ${125+w*k} ${bot} 125 ${bot}S${125-w+w*(.62-k*.9)} ${bot+h*rnd*.15} ${125-w} ${cy}z`;
-  return `<svg viewBox="0 0 250 224" role="img" aria-label="Front view: shape of the lips"><path class="skin" d="M20 0h210q4 92-30 146-34 60-75 ${62+p.j*.5}-41-${2+p.j*.5}-75-62Q16 92 20 0z"/><path class="crease" d="M103 38q-8 12 4 14 6-4 18 2 12-6 18-2 12-2 4-14M118 60l-2 9M132 60l2 9M96 ${152+p.j*.6}q29 12 58 0"/>
-<path class="lip" d="M${125-W} ${cy}Q${125-w*.62} ${top-up-2} ${125-9} ${top-up}Q125 ${top-up+bow} ${125+9} ${top-up}Q${125+w*.62} ${top-up-2} ${125+W} ${cy}Q${125+w*.66} ${bot+lo} 125 ${bot+lo}Q${125-w*.66} ${bot+lo} ${125-W} ${cy}z"/>
-<clipPath id="mo${++uid}"><path d="${inner}"/></clipPath><g clip-path="url(#mo${uid})"><rect class="dark" width="250" height="224"/>
-<ellipse class="tongue" cx="125" cy="${bot + 8 + tg*.18 - (p.t[1] < 105 ? 4 : 0)}" rx="${w*.72}" ry="${10 + h*.45}"/>
-<path class="tooth" d="M${125-w} ${top-8}h${2*w}v${8+Math.min(h*.62,8)+b*6}q-${w} 5-${2*w} 0z"/>${p.j < 4 && !b ? `<path class="tooth" d="M${125-w} ${bot+8}h${2*w}v-${8+h*.5}q-${w}-4-${2*w} 0z"/>` : ''}<path class="gap" d="M125 ${top-8}v${14+Math.min(h*.62,8)}M108 ${top-8}v${14+Math.min(h*.6,7)}M142 ${top-8}v${14+Math.min(h*.6,7)}"/></g>
-${h < 1 ? `<path class="line" d="M${125-w} ${cy}q${w*.5}-3 ${w} 0 ${w*.5}-3 ${w} 0"/>` : ''}</svg>`;
+  const r = Math.min(1, p.p / 8), w = p.w * 1.95, h = p.h * 1.85, W = w + 17 - r * 1, up = h + 23 + r * 3, lo = h + 29 + r * 2 - p.b * 8, q = Math.min(.57, .12 + r * .45 + h / 150), cy = 138, id = ++uid, open = h > 1, down = h - p.b * 6;
+  const high = p.t[1] < 105, mid = Math.min(p.t[3], p.t[5]), ty = high ? cy - h * .2 + 4 : cy + h * (.42 - Math.max(0, 118 - mid) / 90), teeth = p.j < 4 ? 1 : 1 - r * .55, show = Math.min(h * .95, 17) * teeth + (p.b ? 9 : 0);
+  return `<svg viewBox="0 0 300 280" role="img" aria-label="Front view: shape of the lips"><path class="skin" d="M0 0H300V280H0z"/>
+<path class="blush" d="M0 60q44 40 26 132L0 214zM300 60q-44 40-26 132l26 22z"/><path class="shade" d="M${(150 - W * .5).toFixed(1)} ${(cy + lo + 13).toFixed(1)}q${(W * .5).toFixed(1)} 15 ${W.toFixed(1)} 0-${(W * .5).toFixed(1)} 26-${W.toFixed(1)} 0z"/>
+<path class="shade" d="M112 26q-8 22 12 24 10-8 26-2 16-6 26 2 20-2 12-24-8 8-38 8t-38-8z"/><path class="hole" d="M123 44q8-9 18 0-9 5-18 0zM159 44q10-9 18 0-9 5-18 0z"/><path class="crease" d="M141 60l-4 ${(cy - up - 72).toFixed(1)}M159 60l4 ${(cy - up - 72).toFixed(1)}M112 24q-10 16 2 24M188 24q10 16-2 24"/>
+<path class="lip" d="${oval(W, up, lo, q, cy, 5 - r * 1.5)}"/><path class="liptop" d="${oval(W, up, Math.max(2, h), q, cy, 5 - r * 1.5)}"/>
+<ellipse class="shine" cx="150" cy="${(cy + (h + lo) / 2 + 1).toFixed(1)}" rx="${(W * .36).toFixed(1)}" ry="${Math.max(3, (lo - h) * .16).toFixed(1)}"/>${r > .5 ? `<path class="pucker" d="M${[-.55, -.28, 0, .28, .55].map(x => `${(150 + W * x).toFixed(1)} ${(cy + h + 5).toFixed(1)}l${(x * 7).toFixed(1)} ${((lo - h) * .55).toFixed(1)}M${(150 + W * x).toFixed(1)} ${(cy - h - 5).toFixed(1)}l${(x * 7).toFixed(1)} ${(-(up - h) * .5).toFixed(1)}`).join('M')}"/>` : ''}
+${open ? `<clipPath id="mo${id}"><path d="${oval(w, h, Math.max(1, down), q * .95, cy)}"/></clipPath><g clip-path="url(#mo${id})"><rect class="dark" width="300" height="280"/>
+<ellipse class="tongue" cx="150" cy="${(ty + 24).toFixed(1)}" rx="${(w * .8).toFixed(1)}" ry="${high ? 26 : 24}"/><path class="crease2" d="M150 ${(ty + 5).toFixed(1)}v40"/>
+${TEETH.map(([x, tw]) => `<rect class="tooth" x="${150 + x - tw / 2 + .6}" y="${(cy - h - 16).toFixed(1)}" width="${tw - 1.2}" height="${(16 + show - Math.abs(x) * .05).toFixed(1)}" rx="5"/>`).join('')}
+${p.b || (r > .5 && p.j >= 4) ? '' : TEETH.map(([x, tw]) => `<rect class="tooth" x="${(150 + x * .8 - tw * .4 + .5).toFixed(1)}" y="${(cy + Math.max(h * .55, h - 9) + (p.j > 12 ? 4 : 0) - (p.j < 4 ? h * .42 : 0) + Math.abs(x) * .05).toFixed(1)}" width="${(tw * .8 - 1).toFixed(1)}" height="30" rx="4"/>`).join('')}</g>` : `<path class="line" d="M${(150 - w).toFixed(1)} ${cy}C${(150 - w * .5).toFixed(1)} ${cy - 5} ${(150 - w * .2).toFixed(1)} ${cy + 1} 150 ${cy + 2}S${(150 + w * .5).toFixed(1)} ${cy - 5} ${(150 + w).toFixed(1)} ${cy}"/>`}</svg>`;
 }
 const lerp = (a, b, k) => { const o = {}; for (const f in b) o[f] = Array.isArray(b[f]) ? b[f].map((y, i) => a[f][i] + (y - a[f][i]) * k) : a[f] + (b[f] - a[f]) * k; return o; };
 window.Mouth = {sounds, side, front, lerp, info: s => ({...S[s.key], ...(s.syllabic ? {tip: syl.tip + ' ' + S[s.key].tip} : {})}), all: S};
