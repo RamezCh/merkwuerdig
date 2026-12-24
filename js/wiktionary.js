@@ -108,6 +108,12 @@ async function page(titles) {
   for (const p of (j.query && j.query.pages) || []) if (!p.missing && p.revisions) by[p.title] = p.revisions[0].slots.main.content;
   return by;
 }
+// The entries of many words with few requests, by word
+async function many(list) {
+  const out = {}; list = uniq(list);
+  for (let i = 0; i < list.length; i += 40) { const by = await page(list.slice(i, i + 40)); for (const w in by) out[w] = parse(w, by[w]).entries; }
+  return out;
+}
 async function lookup(input, depth = 0) {
   const w = input.trim().replace(/\s+/g, ' ').replace(/^(der|die|das|ein|eine|sich)\s+(?=\S)/i, '');
   if (!w) return {entries: []};
@@ -177,5 +183,5 @@ async function lead(word) {
   return (await pictures({files: [p.pageimage]}))[0] || null;
 }
 const audioUrl = f => 'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(f);
-window.Wikt = {lookup, suggest, fromEnglish, inSentence, forms, idiom, pictures, lead, audioUrl, parse, parseForms, clean};
+window.Wikt = {lookup, many, suggest, fromEnglish, inSentence, forms, idiom, pictures, lead, audioUrl, parse, parseForms, clean};
 })();

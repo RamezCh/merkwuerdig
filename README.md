@@ -16,16 +16,17 @@ The online version can be installed as an app on a phone or computer and then op
 The app has four places:
 
 - **Today:** your review and a search box.
-- **Find words:** everyday situations, 20,000 words, or your own text.
+- **Find words:** by level, by topic, by place, or from your own text.
 - **Practise:** review, listening challenge, pronunciation, word lab.
 - **My words:** all your cards.
 
 In detail:
 
 - **Look up a word:** type a German or English word and the card fills itself: article, forms, IPA, a human recording, meanings, examples, idioms and, where there is one, a photo. Blue is *der*, red is *die*, green is *das*.
-- **20,000 words:** the 20,000 most common German words with article, plural, meaning and sound, plus 247 words for living in Germany, Austria and Switzerland. A two-minute test estimates how many you know. Then sort twenty at a time: tap the ones you don’t know, and only those become cards.
+- **20,000 words:** the 20,000 most common German words with article, plural, meaning and sound, plus 247 words for living in Germany, Austria and Switzerland. Choose by level (A1 to C2) or by one of 22 topics such as food, work or animals, and narrow a topic to one level. A three-minute test estimates how many you know. Then sort twenty at a time: tap the ones you don’t know, and only those become cards.
+- **Explained in English, German or both:** choose on your first visit or in Settings. German meanings come from the German Wiktionary, read live, or from a plain German sentence. English fills in where there is none.
 - **Pronunciation:** every German sound on its own, with a recording, the mouth from the side and the front, and tips. Record yourself and the app measures the sound: for vowels it shows where your tongue and lips probably were and what to change, for hissing sounds how dark or sharp they are and whether your voice was on. 165 word pairs that differ in one sound (Kirche and Kirsche) train your ear and your mouth.
-- **Everyday situations:** a phrasebook you can learn from. Twelve places (getting by, small talk, supermarket, out and about, offices and your flat, presentations, university and school, work, tech, doctor, working in medicine, gym), each with words, ready-made sentences and Redewendungen. Tap a line to hear it, add it to learn it. The search box finds these sentences too, in German or English. Eight sets of first words are there for beginners.
+- **By place:** a phrasebook you can learn from. Twelve places (getting by, small talk, supermarket, out and about, offices and your flat, presentations, university and school, work, tech, doctor, working in medicine, gym), each with words, ready-made sentences and Redewendungen. Tap a line to hear it, add it to learn it. The search box finds these sentences too, in German or English. Eight sets of first words are there for beginners.
 - **Say it:** side and front view of the mouth for every sound, and the whole word in motion. Record yourself and compare; the recording never leaves your browser.
 - **Redewendungen:** what the words say next to what they mean, with your own pictures and a plain version.
 - **Phrases:** 30 to start with, each with plain German, tone and an example. Paste a list to add your own.
@@ -43,6 +44,8 @@ In detail:
 Cards are stored in your browser only. Use **Save a file** in Settings now and then: clearing browser data deletes them. Every device and browser keeps its own cards. To bring two together, save a backup on one (or use **Send to another device** on a phone) and choose **Open a file** in Settings on the other. For a card that exists on both, the newer text and the newer review progress win. Deleted cards are not tracked, so a card you deleted comes back if it is in the file.
 
 ## Sources
+
+Levels are an estimate from how common a word is, not an official list. Topics were sorted by a script from the English meaning and checked by sampling, so a few words may sit in the wrong place.
 
 - Words, forms and recordings: [German Wiktionary](https://de.wiktionary.org), CC BY-SA, read live when you add a word
 - Photos: [Wikimedia Commons](https://commons.wikimedia.org), credited on each card; for nouns also the lead image of the German Wikipedia article
