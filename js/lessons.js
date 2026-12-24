@@ -363,7 +363,7 @@ const TEXT = `
 = Ich / *beantworte* / die Frage | I answer the question. | the same as: Ich antworte auf die Frage
 ! suchen is looking, versuchen is trying, besuchen is visiting, untersuchen is examining. The root is the same movement, the prefix turns the camera.
 ? The vase is in a hundred pieces. She has it … | zerbrochen | erbrochen | verbrochen | zer- means into pieces.
-? Ich habe mich ____: das Wort schreibt man mit h. | verschrieben | beschrieben | zerschrieben | sich ver- + verb: made a mistake doing it.
+? Ich habe mich ____: Das Wort schreibt man mit h. | verschrieben | beschrieben | zerschrieben | sich ver- + verb: made a mistake doing it.
 ? spannen is to tighten. What is entspannen? | to relax | to tighten more | to tear | ent- undoes it.
 ? Which is right? | Ich beantworte die E-Mail. | Ich beantworte auf die E-Mail. | Ich antworte die E-Mail. | be- verbs take a direct object, without a preposition.
 ? raten is to guess. What is erraten? | to guess right | to guess wrong | to stop guessing | er- reaches the result.
