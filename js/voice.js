@@ -29,7 +29,7 @@ function roots(a) {
 const formants = (f, sr, p) => { const a = lpc(f, p); if (!a) return []; return roots(a).filter(z => z[1] > 1e-4).map(([x, y]) => [Math.atan2(y, x) * sr / 2 / Math.PI, -Math.log(Math.hypot(x, y)) * sr / Math.PI]).filter(z => z[0] > 170 && z[0] < sr / 2 - 250 && z[1] < 480).sort((a, b) => a[0] - b[0]); };
 // Pitch of a frame, 0 when there is no voice
 function pitch(f, sr) {
-  const lo = Math.floor(sr / 420), hi = Math.min(Math.floor(sr / 65), f.length - 40); let best = 0, at = 0; const r = k => { let s = 0, a = 0, b = 0; for (let i = k; i < f.length; i++) { s += f[i] * f[i - k]; a += f[i] * f[i]; b += f[i - k] * f[i - k]; } return s / Math.sqrt(a * b || 1e-20); };
+  const lo = Math.floor(sr / 420), hi = Math.min(Math.floor(sr / 65), f.length - Math.min(40, f.length >> 1)); let best = 0, at = 0; const r = k => { let s = 0, a = 0, b = 0; for (let i = k; i < f.length; i++) { s += f[i] * f[i - k]; a += f[i] * f[i]; b += f[i - k] * f[i - k]; } return s / Math.sqrt(a * b || 1e-20); };
   const v = []; for (let k = lo; k <= hi; k++) v[k] = r(k); for (let k = lo + 1; k < hi; k++) if (v[k] > v[k - 1] && v[k] >= v[k + 1] && v[k] > best + .03) { best = v[k]; at = k; } return best > .55 ? sr / at : 0;
 }
 function fft(re, im) { const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } } for (let l = 2; l <= n; l <<= 1) { const w = -2 * Math.PI / l; for (let i = 0; i < n; i += l) for (let k = 0; k < l / 2; k++) { const c = Math.cos(w * k), s = Math.sin(w * k), a = i + k, b = a + l / 2, x = re[b] * c - im[b] * s, y = re[b] * s + im[b] * c; re[b] = re[a] - x; im[b] = im[a] - y; re[a] += x; im[a] += y; } } }
@@ -46,7 +46,7 @@ function hissPart(x, sr, voiced) {
   const h = Math.floor(sr * .01), w = Math.floor(sr * .034), E = [], P = [], H = [], y = resample(x, sr, 8000), k = Math.min(sr, 8000) / sr;
   for (let i = 0; i + w <= x.length; i += h) { let s = 0, d = 0; for (let j = i + 1; j < i + w; j++) { s += x[j] * x[j]; const q = x[j] - x[j - 1]; d += q * q; } E.push(Math.sqrt(s / w)); H.push(d / (s || 1e-12)); P.push(pitch(y.subarray(Math.floor(i * k), Math.floor((i + w) * k)), Math.min(sr, 8000))); }
   if (!E.length) return null; const top = Math.max(...E); if (top < .004) return null; const srt = [...E].sort((a, b) => a - b), floor = srt[Math.floor(srt.length * .08)], lim = Math.max(top * .025, floor * 2.2); let ok;
-  if (voiced) { const l = H.filter((v, i) => E[i] > Math.max(top * .1, lim)).sort((a, b) => a - b); if (l.length < 8) return null; const hi = l[Math.floor(l.length * .92)], lo = l[Math.floor(l.length * .3)]; if (hi < lo * 2.2) return null; ok = i => E[i] > lim && H[i] > Math.sqrt(hi * lo); }
+  if (voiced) { const l = H.filter((v, i) => E[i] > lim).sort((a, b) => a - b); if (l.length < 8) return null; const hi = l[Math.floor(l.length * .92)], lo = l[Math.floor(l.length * .06)]; if (hi < lo * 2.2) return null; ok = i => E[i] > lim && H[i] > Math.sqrt(hi * lo); }
   else ok = i => E[i] > lim && !P[i];
   let best = [0, 0], from = -1, gap = 0; for (let i = 0; i <= E.length; i++) { if (i < E.length && ok(i)) { if (from < 0) from = i; gap = 0; } else if (from >= 0 && (++gap > 2 || i === E.length)) { const to = i - gap + 1; if (to - from > best[1] - best[0]) best = [from, to]; from = -1; gap = 0; } }
   const n = best[1] - best[0]; if (n < 5) return null; let e = 0; for (let i = best[0]; i < best[1]; i++) e = Math.max(e, E[i]); return [best[0] * h, Math.min(x.length, best[1] * h + (n < 12 ? Math.floor(w * .5) : 0)), n * .01, e];
@@ -58,6 +58,9 @@ function analyse(x, sr, want) {
   const y = resample(x.slice(a, b), sr, 11025), rate = sr <= 11025 ? sr : 11025, n = Math.floor(rate * .032), f0 = []; let frames = 0;
   for (let i = 0; i + n <= y.length; i += Math.floor(rate * .016)) { frames++; const p = pitch(y.subarray(i, i + n), rate); if (p) f0.push(p); }
   out.voiced = frames ? f0.length / frames : 0; out.f0 = med(f0);
+  // A humming hiss: the noise hides the pitch, so look for it below 500 Hz only, and only if there is real energy there
+  if (want === 'hum') { const lw = resample(x.slice(a, b), sr, 1000), k = 90, rms = v => Math.sqrt(v.reduce((t, q) => t + q * q, 0) / v.length), low = rms(lw), all = rms(y); let on = 0, t = 0;
+    for (let i = 0; i + k <= lw.length; i += 15) { let best = 0; for (let g = 3; g <= 14; g++) { let s = 0, e = 0, f = 0; for (let j = i + 14; j < i + k; j++) { s += lw[j] * lw[j - g]; e += lw[j] * lw[j]; f += lw[j - g] * lw[j - g]; } best = Math.max(best, s / Math.sqrt(e * f || 1e-20)); } t++; if (best > .82) on++; } if (t) out.voiced = low > all * .2 ? on / t : 0; }
   // Vowel resonances: high voices need a wider range, so the ceiling follows the pitch
   const hi = out.f0 > 165, sr2 = Math.min(rate, hi ? 11025 : 10000), z = resample(x.slice(a, b), sr, sr2), m = Math.floor(sr2 * .03), A = [], B = [];
   for (let i = 0; i + m <= z.length; i += Math.floor(sr2 * .01)) { const f = new Float64Array(m); for (let j = 0; j < m; j++) f[j] = (z[i + j] - (i + j ? .97 * z[i + j - 1] : 0)) * (.54 - .46 * Math.cos(2 * Math.PI * j / (m - 1))); const r = formants(f, sr2, hi ? 10 : 11); if (r.length > 1) { A.push(r[0][0]); B.push(r[1][0]); } }
