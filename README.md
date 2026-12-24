@@ -14,6 +14,8 @@ The online version can be installed as an app on a phone or computer and then op
 ## What it does
 
 - **Words:** type a German or English word and the card fills itself: article, forms, IPA, a human recording, meanings, examples, idioms and, where there is one, a photo. Blue is *der*, red is *die*, green is *das*.
+- **Word base:** the 20,000 most common German words with article, plural, meaning and sound, plus 247 words for living in Germany, Austria and Switzerland. A two-minute test estimates how many you know. Then sort twenty at a time: tap the ones you don’t know, and only those become cards.
+- **Sounds:** every German sound on its own, with a recording, the mouth from the side and the front, and tips. Record yourself and the app measures the sound: for vowels it shows where your tongue and lips probably were and what to change, for hissing sounds how dark or sharp they are and whether your voice was on. 165 word pairs that differ in one sound (Kirche and Kirsche) train your ear and your mouth.
 - **Everyday situations:** a phrasebook you can learn from. Twelve places (getting by, small talk, supermarket, out and about, offices and your flat, presentations, university and school, work, tech, doctor, working in medicine, gym), each with words, ready-made sentences and Redewendungen. Tap a line to hear it, add it to learn it. The search box finds these sentences too, in German or English. Eight sets of first words are there for beginners.
 - **Say it:** side and front view of the mouth for every sound, and the whole word in motion. Record yourself and compare; the recording never leaves your browser.
 - **Redewendungen:** what the words say next to what they mean, with your own pictures and a plain version.
@@ -66,3 +68,11 @@ This covers the app itself: its code, drawings and exercises. Dictionary text fr
 ## Files
 
 `js/wiktionary.js` reads entries, `js/mouth.js` holds the sounds and drawings, `js/lab.js` the word lab's content, `js/scenes.js` its drawings, `js/bench.js` how it behaves, `js/phrases.js` the starter phrases, `js/sets.js` the first words, `js/situations.js` the situations and `js/situation-scenes.js` their pictures, `js/import.js` the importer, `js/compose.js` drawings from descriptions, `js/store.js` saves cards, `js/app.js` is the interface. Plain scripts, no build step.
+
+## How the sound measurement works
+
+`js/voice.js` finds the first two resonances of a vowel by linear prediction and compares them with published averages for Standard German ([Pätzold & Simpson 1997](https://blog.zhdk.ch/subtexte/files/2021/04/subtexte12.pdf), table 4 there). After **Set up my voice** the averages are stretched to fit three vowels of your own. For hissing sounds it compares the spectrum with the reference recording. It is a guide, not an examiner: a cheap microphone or background noise can move the result, and the mouth drawn from your voice is an estimate. Short stops like p and t are not measured. Recordings stay in memory on your device.
+
+`js/trainer.js` is the page, `js/pairs.js` the word pairs and links to their recordings on Wikimedia Commons (mostly CC BY-SA, see each file there), `js/base.js` and `js/base/` the word base.
+
+**Licence of the data:** the files in `js/base/` are CC BY-SA 4.0, see [js/base/README.md](js/base/README.md). Everything else is under the app’s licence.

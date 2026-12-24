@@ -84,12 +84,13 @@ function side(p, at) {
 <ellipse class="lip" cx="${49+x}" cy="99" rx="${11+p.p*.35}" ry="7"/><ellipse class="lip" cx="${50+lx}" cy="${ly+7}" rx="${11+p.p*.35}" ry="7.5"/>
 ${at ? `<circle class="at" cx="${at[0]}" cy="${at[1]}" r="11"/>` : ''}</svg>`;
 }
+let uid = 0;
 function front(p) {
   const {w, h, b} = p, rnd = p.p / 9, W = w + 15 - rnd * 1, up = 15 + rnd * 2, lo = 19 + rnd * 2, cy = 92, bow = 6 * (1 - rnd * .5), k = .45 + rnd * .13, top = cy - h, bot = cy + h - b * 4, tg = Math.max(0, p.t[3] - 88);
   const inner = `M${125-w} ${cy}C${125-w+w*(.62-k*.9)} ${top-h*rnd*.15} ${125-w*k} ${top} 125 ${top}S${125+w-w*(.62-k*.9)} ${top-h*rnd*.15} ${125+w} ${cy}C${125+w-w*(.62-k*.9)} ${bot+h*rnd*.15} ${125+w*k} ${bot} 125 ${bot}S${125-w+w*(.62-k*.9)} ${bot+h*rnd*.15} ${125-w} ${cy}z`;
   return `<svg viewBox="0 0 250 224" role="img" aria-label="Front view: shape of the lips"><path class="skin" d="M20 0h210q4 92-30 146-34 60-75 ${62+p.j*.5}-41-${2+p.j*.5}-75-62Q16 92 20 0z"/><path class="crease" d="M103 38q-8 12 4 14 6-4 18 2 12-6 18-2 12-2 4-14M118 60l-2 9M132 60l2 9M96 ${152+p.j*.6}q29 12 58 0"/>
 <path class="lip" d="M${125-W} ${cy}Q${125-w*.62} ${top-up-2} ${125-9} ${top-up}Q125 ${top-up+bow} ${125+9} ${top-up}Q${125+w*.62} ${top-up-2} ${125+W} ${cy}Q${125+w*.66} ${bot+lo} 125 ${bot+lo}Q${125-w*.66} ${bot+lo} ${125-W} ${cy}z"/>
-<clipPath id="mo"><path d="${inner}"/></clipPath><g clip-path="url(#mo)"><rect class="dark" width="250" height="224"/>
+<clipPath id="mo${++uid}"><path d="${inner}"/></clipPath><g clip-path="url(#mo${uid})"><rect class="dark" width="250" height="224"/>
 <ellipse class="tongue" cx="125" cy="${bot + 8 + tg*.18 - (p.t[1] < 105 ? 4 : 0)}" rx="${w*.72}" ry="${10 + h*.45}"/>
 <path class="tooth" d="M${125-w} ${top-8}h${2*w}v${8+Math.min(h*.62,8)+b*6}q-${w} 5-${2*w} 0z"/>${p.j < 4 && !b ? `<path class="tooth" d="M${125-w} ${bot+8}h${2*w}v-${8+h*.5}q-${w}-4-${2*w} 0z"/>` : ''}<path class="gap" d="M125 ${top-8}v${14+Math.min(h*.62,8)}M108 ${top-8}v${14+Math.min(h*.6,7)}M142 ${top-8}v${14+Math.min(h*.6,7)}"/></g>
 ${h < 1 ? `<path class="line" d="M${125-w} ${cy}q${w*.5}-3 ${w} 0 ${w*.5}-3 ${w} 0"/>` : ''}</svg>`;

@@ -1,0 +1,73 @@
+// Measures a short recording in the browser. Nothing leaves the device.
+// Vowels: linear prediction finds the resonances F1 (how open the mouth is) and F2 (how far forward the tongue is).
+// Hissing sounds: where the energy sits in the spectrum. For both: whether the voice was on.
+(() => {
+// Averages for Standard German, women then men, F1/F2 in Hz: Pätzold & Simpson 1997
+const REF = {'iː': [329,2316,290,1986], 'ɪ': [391,2136,343,1803], 'yː': [342,1667,310,1505], 'ʏ': [406,1612,374,1431], 'eː': [431,2241,372,1879], 'ɛ': [592,1944,498,1639], 'øː': [434,1646,375,1458], 'œ': [509,1767,437,1504],
+  'aː': [779,1347,639,1225], 'a': [751,1460,608,1309], 'oː': [438,953,380,907], 'ɔ': [573,1174,506,1060], 'uː': [350,1048,309,961], 'ʊ': [450,1184,382,1058], 'ɐ': [590,1608,503,1372], 'ə': [420,1746,370,1521]};
+const med = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
+// Linear resampling after a simple low-pass is enough for the vowel range
+function resample(x, sr, to) {
+  if (sr <= to) return x; const r = sr / to, n = Math.floor(x.length / r), w = Math.ceil(r * 8), y = new Float32Array(n), fc = .46 / r;
+  for (let i = 0; i < n; i++) { const c = i * r, a = Math.max(0, Math.ceil(c - w)), b = Math.min(x.length - 1, Math.floor(c + w)); let s = 0, g = 0; for (let j = a; j <= b; j++) { const t = j - c, h = (Math.abs(t) < 1e-9 ? 2 * fc : Math.sin(2 * Math.PI * fc * t) / (Math.PI * t)) * (.5 + .5 * Math.cos(Math.PI * t / w)); s += x[j] * h; g += h; } y[i] = s / (g || 1); }
+  return y;
+}
+function lpc(f, p) {
+  const r = new Float64Array(p + 1), n = f.length; for (let k = 0; k <= p; k++) { let s = 0; for (let i = k; i < n; i++) s += f[i] * f[i - k]; r[k] = s; } if (!r[0]) return null; r[0] *= 1.00001;
+  let a = new Float64Array(p + 1), e = r[0]; a[0] = 1;
+  for (let i = 1; i <= p; i++) { let k = r[i]; for (let j = 1; j < i; j++) k += a[j] * r[i - j]; k = -k / e; const b = Float64Array.from(a); for (let j = 1; j < i; j++) b[j] = a[j] + k * a[i - j]; b[i] = k; a = b; e *= 1 - k * k; if (e <= 0) return null; }
+  return a;
+}
+// All roots of the prediction polynomial (Durand-Kerner)
+function roots(a) {
+  const n = a.length - 1, re = [], im = []; for (let i = 0; i < n; i++) { const t = 2 * Math.PI * i / n + .4; re.push(.9 * Math.cos(t)); im.push(.9 * Math.sin(t)); }
+  for (let it = 0; it < 90; it++) { let d = 0; for (let i = 0; i < n; i++) { let pr = 1, pi = 0; for (let k = 1; k <= n; k++) { const t = pr * re[i] - pi * im[i] + a[k]; pi = pr * im[i] + pi * re[i]; pr = t; } let qr = 1, qi = 0; for (let j = 0; j < n; j++) if (j !== i) { const x = re[i] - re[j], y = im[i] - im[j], t = qr * x - qi * y; qi = qr * y + qi * x; qr = t; } const m = qr * qr + qi * qi || 1e-30, x = (pr * qr + pi * qi) / m, y = (pi * qr - pr * qi) / m; re[i] -= x; im[i] -= y; d += Math.abs(x) + Math.abs(y); } if (d < 1e-9) break; }
+  return re.map((x, i) => [x, im[i]]);
+}
+const formants = (f, sr, p) => { const a = lpc(f, p); if (!a) return []; return roots(a).filter(z => z[1] > 1e-4).map(([x, y]) => [Math.atan2(y, x) * sr / 2 / Math.PI, -Math.log(Math.hypot(x, y)) * sr / Math.PI]).filter(z => z[0] > 170 && z[0] < sr / 2 - 250 && z[1] < 480).sort((a, b) => a[0] - b[0]); };
+// Pitch of a frame, 0 when there is no voice
+function pitch(f, sr) {
+  const lo = Math.floor(sr / 420), hi = Math.min(Math.floor(sr / 65), f.length - 40); let best = 0, at = 0; const r = k => { let s = 0, a = 0, b = 0; for (let i = k; i < f.length; i++) { s += f[i] * f[i - k]; a += f[i] * f[i]; b += f[i - k] * f[i - k]; } return s / Math.sqrt(a * b || 1e-20); };
+  const v = []; for (let k = lo; k <= hi; k++) v[k] = r(k); for (let k = lo + 1; k < hi; k++) if (v[k] > v[k - 1] && v[k] >= v[k + 1] && v[k] > best + .03) { best = v[k]; at = k; } return best > .55 ? sr / at : 0;
+}
+function fft(re, im) { const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } } for (let l = 2; l <= n; l <<= 1) { const w = -2 * Math.PI / l; for (let i = 0; i < n; i += l) for (let k = 0; k < l / 2; k++) { const c = Math.cos(w * k), s = Math.sin(w * k), a = i + k, b = a + l / 2, x = re[b] * c - im[b] * s, y = re[b] * s + im[b] * c; re[b] = re[a] - x; im[b] = im[a] - y; re[a] += x; im[a] += y; } } }
+// The loud, steady part of a recording: [from, to] in samples
+function core(x, sr) {
+  const h = Math.floor(sr * .01), e = []; for (let i = 0; i + 2 * h <= x.length; i += h) { let s = 0; for (let j = i; j < i + 2 * h; j++) s += x[j] * x[j]; e.push(Math.sqrt(s / 2 / h)); }
+  const top = Math.max(0, ...e); if (top < .004) return null; const srt = [...e].sort((a, b) => a - b), floor = srt[Math.floor(srt.length * .1)], lim = Math.max(top * .28, Math.min(floor * 2.5, top * .6)); let best = [0, 0], from = -1, gap = 0;
+  for (let i = 0; i <= e.length; i++) { if (i < e.length && e[i] >= lim) { if (from < 0) from = i; gap = 0; } else if (from >= 0 && (++gap > 4 || i === e.length)) { const to = i - gap + 1; if (to - from > best[1] - best[0]) best = [from, to]; from = -1; gap = 0; } }
+  return best[1] - best[0] < 5 ? null : [best[0] * h, best[1] * h, (best[1] - best[0]) * .01, top];
+}
+const BANDS = 40, F0 = 300, F1 = 10000, bandAt = i => F0 * Math.pow(F1 / F0, (i + .5) / BANDS);
+function analyse(x, sr) {
+  const c = core(x, sr); if (!c) return null; const cut = (c[1] - c[0]) * .18, a = Math.floor(c[0] + cut), b = Math.floor(c[1] - cut), out = {len: c[2], level: c[3]};
+  const y = resample(x.slice(a, b), sr, 11025), rate = sr <= 11025 ? sr : 11025, n = Math.floor(rate * .032), f0 = []; let frames = 0;
+  for (let i = 0; i + n <= y.length; i += Math.floor(rate * .016)) { frames++; const p = pitch(y.subarray(i, i + n), rate); if (p) f0.push(p); }
+  out.voiced = frames ? f0.length / frames : 0; out.f0 = med(f0);
+  // Vowel resonances: high voices need a wider range, so the ceiling follows the pitch
+  const hi = out.f0 > 165, sr2 = Math.min(rate, hi ? 11025 : 10000), z = resample(x.slice(a, b), sr, sr2), m = Math.floor(sr2 * .03), A = [], B = [];
+  for (let i = 0; i + m <= z.length; i += Math.floor(sr2 * .01)) { const f = new Float64Array(m); for (let j = 0; j < m; j++) f[j] = (z[i + j] - (i + j ? .97 * z[i + j - 1] : 0)) * (.54 - .46 * Math.cos(2 * Math.PI * j / (m - 1))); const r = formants(f, sr2, hi ? 10 : 11); if (r.length > 1) { A.push(r[0][0]); B.push(r[1][0]); } }
+  if (A.length > 2) { out.F1 = med(A); out.F2 = med(B); }
+  // Average spectrum in 40 bands on a musical scale, loudest band = 0 dB
+  const N = 1024, S = new Float64Array(BANDS); for (let i = a; i + N <= b; i += N / 2) { const re = new Float64Array(N), im = new Float64Array(N); for (let j = 0; j < N; j++) re[j] = x[i + j] * (.5 - .5 * Math.cos(2 * Math.PI * j / N)); fft(re, im); for (let k = 0; k < BANDS; k++) { const lo = bandAt(k - .5), up = bandAt(k + .5), k0 = Math.max(1, Math.round(lo * N / sr)), k1 = Math.min(N / 2 - 1, Math.max(k0, Math.round(up * N / sr))); let s = 0; for (let q = k0; q <= k1; q++) s += re[q] * re[q] + im[q] * im[q]; S[k] += s / (k1 - k0 + 1); } }
+  const top = Math.max(...S) || 1; out.spec = [...S].map(v => Math.max(-40, 10 * Math.log10(v / top + 1e-9))); let cs = 0, cg = 0; for (let k = 0; k < BANDS; k++) { const f = bandAt(k), v = S[k] / top * f; if (f > 900) { cs += v * Math.log(f); cg += v; } } out.bright = cg ? Math.exp(cs / cg) : 0;
+  return out;
+}
+/* ---------- your own vowel space ---------- */
+const L = Math.log, table = high => { const o = {}; for (const k in REF) o[k] = high ? [REF[k][0], REF[k][1]] : [REF[k][2], REF[k][3]]; return o; };
+const inv = m => { const [a, b, c, d, e, f, g, h, i] = m, D = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g); return Math.abs(D) < 1e-9 ? null : [e * i - f * h, c * h - b * i, b * f - c * e, f * g - d * i, a * i - c * g, c * d - a * f, d * h - e * g, b * g - a * h, a * e - b * d].map(x => x / D); };
+// Three vowels you said (iː, aː, uː) stretch the published averages until their corners sit on yours
+function space(cal) {
+  if (!cal || !cal['iː'] || !cal['aː'] || !cal['uː']) return null; const t = table((cal.f0 || 0) > 165), K = ['iː', 'aː', 'uː'], P = inv(K.flatMap(k => [L(t[k][0]), L(t[k][1]), 1])); if (!P) return null;
+  const co = d => { const v = K.map(k => L(cal[k][d])); return [0, 1, 2].map(r => P[r * 3] * v[0] + P[r * 3 + 1] * v[1] + P[r * 3 + 2] * v[2]); }, x = co(0), y = co(1), o = {};
+  for (const k in t) { const p = [L(t[k][0]), L(t[k][1]), 1]; o[k] = [x, y].map(c => Math.exp(c[0] * p[0] + c[1] * p[1] + c[2])); } return o;
+}
+const okCal = c => c['iː'][1] > c['uː'][1] * 1.35 && c['aː'][0] > c['iː'][0] * 1.3 && c['aː'][0] > c['uː'][0] * 1.2;
+const dist = (a, b) => Math.hypot(L(a[0] / b[0]) * 1.15, L(a[1] / b[1]) * 1.25);
+// How a vowel compares with its target. near: the German vowels closest to what was said.
+function vowel(m, key, cal) {
+  const own = space(cal), t = own || table(m.f0 > 165), me = [m.F1, m.F2], near = Object.keys(t).filter(k => k !== 'ə' && k !== 'ɐ' || k === key).map(k => [k, dist(me, t[k])]).sort((a, b) => a[1] - b[1]), d = dist(me, t[key]);
+  return {map: t, me, d, near, open: L(me[0] / t[key][0]), front: L(me[1] / t[key][1]), own: !!own, grade: d < (own ? .17 : .22) ? 2 : d < (own ? .32 : .4) ? 1 : 0};
+}
+window.Voice = {analyse, vowel, space, okCal, bandAt, BANDS, REF, table};
+})();

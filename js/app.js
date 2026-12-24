@@ -51,7 +51,7 @@ function home() {
   <div id="sugg" class="row" aria-live="polite"></div><p id="findhelp" class="soft small">Finds your own cards as you type. Press Add for a new word.</p><div id="book"></div>
   ${S.found ? `<div class="pickword"><p>${S.english ? `German for “${esc(S.english)}”:` : 'Which one do you mean?'}</p>${S.found.map((e, i) => `<button type="button" class="${kind(e)}" data-a="take" data-v="${i}"><span><b>${title(e)}</b> <span class="soft">${esc(e.kind)}</span><br>${esc((S.english && e.en.join(', ')) || e.means[0] || e.en.join(', '))}</span></button>`).join('')}</div>` : ''}
   ${S.asphrase ? `<div class="pickword"><p class="long" lang="de">${words(S.asphrase)}</p><div class="row"><span class="soft">Tap a word to look it up, or</span><button type="button" data-a="savephrase">Save the whole line</button></div></div>` : ''}
-  <p class="manylink"><a href="#sets">Everyday situations</a> <span class="soft">with words and ready sentences, or</span> <a href="#import">import your own</a></p>
+  <div class="row doors"><a class="btn" href="#base">20,000 words</a><a class="btn" href="#sets">Everyday situations</a><a class="btn" href="#sounds">Sounds</a></div>
   </div><aside class="todo ${n ? '' : 'none-due'}"><p class="count">${n}</p><p>${n === 1 ? 'card' : 'cards'} to review today</p>${n ? '<a class="btn main" href="#review">Start review</a>' : cards.length ? '<p class="small soft">You are up to date.</p>' : ''}</aside></div>
   ${bk >= 7 && cards.length > 5 ? `<div class="note"><p>Your cards exist only in this browser, and you have not saved a copy ${localStorage.germanlabBackup ? `for ${bk} days` : 'yet'}.</p><button type="button" data-a="backup">Back up now</button></div>` : ''}
   ${helpView()}${cards.length > 8 ? `<div class="filter"><div class="row">${chips(['All', 'Due', ...(cards.some(hard) ? ['Difficult'] : []), 'Nouns', 'Verbs', 'Adjectives', 'Phrases'], S.show || 'All', 'show')}</div></div>` : ''}<p id="nohit" class="soft" hidden></p>
@@ -108,8 +108,69 @@ const addOne = v => { const [key, i] = v.split('/'); return addBook([bookOf(book
 function bookHits(q) {
   const box = $('#book'); if (!box) return; const f = x => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/[’']/g, ''), t = f(q.trim()), hits = [];
   if (t.length > 2) for (const s of SITUATIONS) { const l = bookOf(s); for (let i = s.words.length; i < l.length && hits.length < 40; i++) { const at = (' ' + f(l[i].de + ' | ' + l[i].en)).search(new RegExp('[^a-z]' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))); if (at >= 0) hits.push([s, l[i], i]); } }
-  box.innerHTML = hits.length ? `<p class="small soft">Ready-made sentences</p><ul class="book">${hits.slice(0, 3).map(([s, w, i]) => line(s.id, w, i)).join('')}</ul>` : '';
+  let own = ''; if (t.length > 1) { if (Base.all()) { const have = cardKeys(), l = Base.search(q, 12).filter(w => !have.has(w.key)).slice(0, 4); if (l.length) own = `<p class="small soft">Words</p><ul class="book">${l.map(baseRow).join('')}</ul>`; } else loadBase().then(ok => ok && S.q === q && bookHits(q)); }
+  box.innerHTML = own + (hits.length ? `<p class="small soft" style="margin-top:14px">Ready-made sentences</p><ul class="book">${hits.slice(0, 3).map(([s, w, i]) => line(s.id, w, i)).join('')}</ul>` : '');
 }
+/* ---------- the word base ---------- */
+let known = new Set((mem('Known') || '').split('|').filter(Boolean)); const saveKnown = () => mem('Known', [...known].join('|'));
+const cardKeys = () => new Set(cards.filter(c => c.pos !== 'phrase').map(c => (c.pos === 'noun' && c.article ? {der: 'r ', die: 'e ', das: 's '}[c.article] : '') + c.word));
+const num = n => n.toLocaleString('en');
+const loadBase = async () => { if (Base.all()) return true; try { await Base.load(); return true; } catch (e) { S.baseFail = true; return false; } };
+// Ready at once from the word base. Sound, forms, examples and a photo follow from Wiktionary in the background.
+function addBase(l) {
+  const have = cardKeys(), t = Date.now(); let n = 0;
+  for (const w of l) { known.delete(w.key); if (have.has(w.key)) continue; have.add(w.key); const c = {id: `${w.word}|${w.pos}|${w.key}`, word: w.word, pos: w.pos, kind: w.kind, article: w.article, plural: w.plural, ipa: w.ipa, en: w.en.split(/[;,] (?![^(]*\))/).slice(0, 4), means: [], examples: [], idioms: [], family: [], sent: '', note: '', links: [], box: 0, due: today(), added: t - n++, lite: true}; cards.unshift(c); save(c); }
+  saveKnown(); cards.sort((a, b) => (b.added || 0) - (a.added || 0)); try { navigator.storage.persist(); } catch (x) {} fillLater(); return n;
+}
+const KEEP = ['id', 'en', 'sent', 'note', 'links', 'box', 'due', 'reps', 'rev', 'first', 'miss', 'added', 'mod', 'word', 'article'];
+async function enrich(c) {
+  if (!c || !c.lite || c === S.filling) return; S.filling = c;
+  try { const w = {de: (c.article ? c.article + ' ' : '') + c.word, en: c.en.join(', ')}, {entries} = await Wikt.lookup(w.de), e = entries.length && Importer.best(entries.filter(x => x.pos === c.pos || c.pos === 'other'), w);
+    if (e && (!c.article || e.article === c.article)) { const b = await build(e); for (const k in b) if (!KEEP.includes(k) && (k !== 'ipa' || b[k])) c[k] = b[k]; if (!c.pic && c.pos === 'noun') try { const l = await Wikt.lead(c.word); c.tried = true; if (l) c.pic = await keep(l); } catch (x) {} }
+    delete c.lite; await save(c, 'quiet'); if (S.view === 'word' && card() === c && !/TEXTAREA|INPUT/.test(document.activeElement.tagName)) render();
+  } catch (x) {} S.filling = null;
+}
+let filler = 0; async function fillLater() { if (filler) return; filler = 1; await new Promise(f => setTimeout(f, 1200)); const l = [...new Set([...todo(), ...cards])].filter(c => c.lite).slice(0, 60); for (const c of l) { if (!navigator.onLine) break; await enrich(c); if (c.lite) break; await new Promise(f => setTimeout(f, 700)); } filler = 0; }
+const PAGE = 20, bandWords = v => /^t/.test(v) ? (Base.topics()[+v.slice(1)] || {words: []}).words : Base.all().slice(Base.BANDS[+v][1], Base.BANDS[+v][2]);
+const wordChip = w => `<button type="button" class="wchip ${w.article || w.pos}" data-a="flip" data-v="${w.i}" aria-pressed="${S.flip.has(w.i)}"><b lang="de">${w.article ? `<i>${w.article}</i> ` : ''}${esc(w.word)}</b>${S.flip.has(w.i) ? `<span>${esc(w.en)}</span>` : ''}</button>`;
+function baseView() {
+  if (!Base.all()) return `<div class="in imp"><h1>Word base</h1><p>${S.baseFail ? 'The words could not be loaded. Check your connection.' : 'Loading 20,000 words'}</p>${S.baseFail ? '<div><button type="button" data-a="baseretry">Try again</button></div>' : ''}</div>`;
+  const have = cardKeys();
+  if (S.sort) { const s = S.sort, l = s.test ? s.list.slice(s.at, s.at + PAGE) : s.list, un = l.filter(w => S.flip.has(w.i)).length;
+    return `<div class="in imp"><div><a class="soft" href="#base" data-a="sortend">Word base</a><h1>${s.test ? 'Which words don’t you know?' : s.name}</h1><p>${s.test ? `Page ${s.at / PAGE + 1} of ${s.list.length / PAGE}. ` : ''}Tap every word you <b>don’t</b> know. ${s.test ? 'Be strict: could you use it in a sentence?' : 'Its meaning appears, and it becomes a card.'}</p></div><div class="wgrid">${l.map(wordChip).join('')}</div>
+    <div class="row sticky"><button type="button" class="main" data-a="sortnext">${s.test ? 'Next' : un ? `Learn ${un}, I know the other ${l.length - un}` : `I know all ${l.length}`}</button>${s.test ? '' : '<button type="button" data-a="sortskip">Decide later</button>'}<span class="soft small">${s.test ? '' : `${num(s.left)} left here`}</span></div></div>`; }
+  const stat = l => { let k = 0, c = 0; for (const w of l) if (known.has(w.key)) k++; else if (have.has(w.key)) c++; return [k, c, l.length]; }, bar = ([k, c, n]) => `<div class="meter two" role="img" aria-label="${k} known, ${c} learning, of ${n}"><span style="width:${k / n * 100}%"></span><span class="lrn" style="width:${c / n * 100}%"></span></div>`;
+  const all = stat(Base.all()), r = S.testres, q = S.bq || '', bv = S.bb || '', topic = /^t/.test(bv), pool = q.trim().length > 1 ? Base.search(q, 200).filter(w => !bv || (topic ? bandWords(bv).includes(w) : w.i >= Base.BANDS[+bv][1] && w.i < Base.BANDS[+bv][2])) : bv ? bandWords(bv) : null, show = pool && pool.slice(0, S.bn || 40);
+  const row = w => { const k = known.has(w.key), c = have.has(w.key); return `<li class="${w.article || w.pos}"><button type="button" class="sayit" data-a="saybook" data-v="${esc((w.article ? w.article + ' ' : '') + w.word)}"><span lang="de"><b>${w.article ? `<i>${w.article}</i> ` : ''}${esc(w.word)}</b>${w.plural ? ` <span class="soft small">die ${esc(w.plural)}</span>` : ''}</span><span class="soft">${esc(w.en)}</span></button><span class="row tight">${c ? '<span class="soft small">In your cards</span>' : `<button type="button" class="small" data-a="baselearn" data-v="${w.i}">Learn</button><button type="button" class="small quiet" data-a="baseknow" data-v="${w.i}" aria-pressed="${k}">${k ? 'Known' : 'I know it'}</button>`}</span></li>`; };
+  return `<div class="in imp"><div><h1>Word base</h1><p class="soft">The 20,000 most useful German words, the most common first, plus words for living in Germany, Austria and Switzerland.</p></div>
+  ${r ? `<div class="note est"><p>You probably know about <b>${num(r.n)}</b> of these words.</p>${r.upTo ? `<button type="button" class="main" data-a="markknown">Mark the first ${num(r.upTo)} as known</button>` : ''}<button type="button" class="quiet" data-a="testoff">Close</button></div>` : all[0] + all[1] < 200 ? '<div class="note est"><p><b>How many words do you know?</b> Find out in two minutes, so you can skip the easy ones.</p><button type="button" class="main" data-a="basetest">Start the test</button></div>' : ''}
+  <div class="tally"><p><b>${num(all[0])}</b> known</p><p><b>${num(all[1])}</b> in your cards</p><p class="soft"><b>${num(all[2] - all[0] - all[1])}</b> to discover</p></div>
+  <section class="stack"><div><h2>Sort words</h2><p class="soft">Twenty at a time: tap the ones you don’t know, the rest count as known.</p></div><ul class="bands">${Base.BANDS.map(([n], i) => { const st = stat(bandWords(String(i))), left = st[2] - st[0] - st[1]; return `<li><b>${n}</b>${bar(st)}<span class="soft small">${left ? `${num(left)} to sort` : 'All sorted'}</span>${left ? `<button type="button" class="small" data-a="sortband" data-v="${i}">Sort</button>` : '<span></span>'}</li>`; }).join('')}</ul></section>
+  <section class="stack"><div><h2>Living here</h2><p class="soft">Rent, taxes, rubbish, doctors: words that frequency lists miss.</p></div><div class="row">${Base.topics().map((t, i) => { const st = stat(t.words); return `<button type="button" data-a="sortband" data-v="t${i}">${t.name}${st[0] + st[1] === st[2] ? ' ✓' : ''}</button>`; }).join('')}</div></section>
+  <section class="stack"><h2>Look something up</h2><div class="line find2"><input id="basefind" type="search" aria-label="Search the word base" placeholder="German or English" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(q)}"><select id="baseband" aria-label="Which words"><option value="">All words</option>${Base.BANDS.map(([n], i) => `<option value="${i}" ${bv === String(i) ? 'selected' : ''}>${n}</option>`).join('')}${Base.topics().map((t, i) => `<option value="t${i}" ${bv === 't' + i ? 'selected' : ''}>${t.name}</option>`).join('')}</select></div>
+  <div id="baselist">${show ? show.length ? `<ul class="book">${show.map(row).join('')}</ul>${pool.length > show.length ? '<div class="row" style="margin-top:16px"><button type="button" data-a="basemore">Show more</button></div>' : ''}` : '<p class="soft">Nothing found here. The search on the Words page also asks Wiktionary.</p>' : ''}</div></section>
+  <p class="small soft">Words from Wiktionary and open frequency lists, CC BY-SA. <a href="https://github.com/RamezCh/merkwuerdig/blob/main/js/base/README.md" target="_blank" rel="noopener">Sources</a>. Some meanings are short or miss a sense. A card gets the full entry.</p></div>`;
+}
+function sortBand(v) { const have = cardKeys(), l = bandWords(v).filter(w => !known.has(w.key) && !have.has(w.key) && !(S.later || new Set()).has(w.key)); S.flip = new Set(); S.sort = l.length ? {v, left: l.length, list: l.slice(0, PAGE), name: /^t/.test(v) ? Base.topics()[+v.slice(1)].name : Base.BANDS[+v][0]} : null; if (!l.length) toast('Everything here is sorted.'); render(); scrollTo(0, 0); }
+function sortNext() {
+  const s = S.sort; if (!s) return;
+  if (s.test) { s.at += PAGE; if (s.at < s.list.length) { render(); return scrollTo(0, 0); }
+    let n = 0, upTo = 0, ok = true; const miss = s.list.filter(w => S.flip.has(w.i)); Base.BANDS.forEach(([, a, b]) => { const t = s.list.filter(w => w.i >= a && w.i < b), share = t.filter(w => !S.flip.has(w.i)).length / t.length; n += (b - a) * share; if (ok && share >= .9) upTo = b; else ok = false; });
+    S.testres = {n: Math.round(n / 100) * 100, upTo, miss: miss.map(w => w.key)}; S.sort = null; render(); return scrollTo(0, 0); }
+  const no = s.list.filter(w => S.flip.has(w.i)), yes = s.list.filter(w => !S.flip.has(w.i)); yes.forEach(w => known.add(w.key)); saveKnown(); addBase(no); const v = s.v; sortBand(v);
+  toast(`${yes.length} known${no.length ? `, ${no.length} added to your cards` : ''}.`, () => { yes.forEach(w => known.delete(w.key)); saveKnown(); const k = new Set(no.map(w => `${w.word}|${w.pos}|${w.key}`)); for (const c of cards.filter(c => k.has(c.id))) Store.del(c.id); cards = cards.filter(c => !k.has(c.id)); sortBand(v); });
+}
+Object.assign(S, {flip: new Set(), later: new Set()});
+const baseAct = {
+  flip: v => { const i = +v; S.flip.has(i) ? S.flip.delete(i) : S.flip.add(i); const y = scrollY; render(); scrollTo(0, y); const b = $(`[data-a=flip][data-v="${i}"]`); if (b) b.focus({preventScroll: true}); },
+  sortband: v => sortBand(v), sortnext: sortNext, sortskip: () => { S.sort.list.forEach(w => S.later.add(w.key)); sortBand(S.sort.v); }, sortend: () => { S.sort = null; if (location.hash === '#base') { render(); scrollTo(0, 0); } },
+  basetest: () => { const l = Base.BANDS.flatMap(([, a, b]) => { const p = Base.all().slice(a, b); return mix(p).slice(0, PAGE); }); S.flip = new Set(); S.sort = {test: true, at: 0, list: l}; render(); scrollTo(0, 0); }, testoff: () => { S.testres = null; render(); },
+  markknown: () => { const have = cardKeys(), miss = new Set(S.testres.miss), l = Base.all().slice(0, S.testres.upTo).filter(w => !have.has(w.key) && !miss.has(w.key) && !known.has(w.key)); l.forEach(w => known.add(w.key)); saveKnown(); S.testres = null; render(); toast(`${num(l.length)} words marked as known.`, () => { l.forEach(w => known.delete(w.key)); saveKnown(); render(); }); },
+  baselearn: v => { const w = Base.all()[+v], y = scrollY; addBase([w]); render(); scrollTo(0, y); toast(`Added „${w.word}“.`); }, baseknow: v => { const w = Base.all()[+v], y = scrollY; known.has(w.key) ? known.delete(w.key) : known.add(w.key); saveKnown(); render(); scrollTo(0, y); },
+  basemore: () => { S.bn = (S.bn || 40) + 60; const y = scrollY; render(); scrollTo(0, y); }, baseretry: () => { S.baseFail = false; render(); loadBase().then(render); }
+};
+const baseRow = w => `<li class="${w.article || w.pos}"><button type="button" class="sayit" data-a="saybook" data-v="${esc((w.article ? w.article + ' ' : '') + w.word)}"><span lang="de"><b>${w.article ? `<i>${w.article}</i> ` : ''}${esc(w.word)}</b></span> <span class="soft">${esc(w.en)}</span></button><button type="button" class="small" data-a="homelearn" data-v="${w.i}">Add</button></li>`;
+
 // Suggestions while typing
 let hintT, hintN = 0;
 function hint() {
@@ -167,7 +228,7 @@ function wordView(c) {
    <div class="mouth"><figure><div id="mside"></div><figcaption>From the side</figcaption></figure><figure><div id="mfront"></div><figcaption>From the front</figcaption></figure><div class="how" id="mhow"></div></div>
    <p class="small soft">Simplified drawings based on published descriptions of Standard German. Consonants borrow their lip shape from the sounds around them.</p></div></section>` : ''}
   ${formsView(c)}
-  <section class="sec" id="s-use"><div class="in cols"><div class="stack"><h2>In use</h2>${tapHint}${c.examples && c.examples.length ? `${exList(c)}` : '<p class="soft">No short examples in the source. Your own sentence is worth more anyway.</p>'}</div>
+  <section class="sec" id="s-use"><div class="in cols"><div class="stack"><h2>In use</h2>${tapHint}${c.examples && c.examples.length ? `${exList(c)}` : `<p class="soft">${c.lite ? 'Getting examples from Wiktionary.' : 'No short examples in the source. Your own sentence is worth more anyway.'}</p>`}</div>
   <div class="stack"><h2>What it means</h2><ul class="quotes" lang="de">${(c.means || []).slice(0, 4).map(m => `<li>${words(m)}</li>`).join('')}</ul>${web(c.src) ? `<p class="small soft">From <a href="${esc(c.src)}" target="_blank" rel="noopener">Wiktionary</a>, CC BY-SA. Compare in <a href="https://www.duden.de/suchen/dudenonline/${encodeURIComponent(c.word)}" target="_blank" rel="noopener">Duden</a>.</p>` : ''}</div></div></section>
   ${idiomView(c)}
   ${c.family && c.family.length ? `<section class="sec" id="s-family"><div class="in"><h2>Word family</h2><p class="soft">Same verb, new beginning. Guess the meaning first, then open it.</p><div class="row fam" lang="de">${c.family.map(f => `<button type="button" data-a="family" data-v="${esc(f)}"><span><b>${esc(f.slice(0, -c.word.length))}</b>${esc(c.word)}</span></button>`).join('')}</div></div></section>` : ''}
@@ -183,7 +244,7 @@ function formsView(c) {
   let body = '';
   if (c.pos === 'verb') {
     const names = ['Infinitiv', 'er, sie, es', 'Präteritum', 'Perfekt'], P = ['ich', 'du', 'er, sie, es', 'wir', 'ihr', 'sie, Sie'], ts = Object.keys(c.forms || {}), t = ts.includes(S.tense) ? S.tense : ts[0];
-    body = `<div class="steps" lang="de">${(c.parts || []).map((p, i) => `<span><small>${names[i]}</small>${esc(p)}</span>`).join('')}</div>` + (t ? `<div class="row">${chips(['Präsens', 'Präteritum', 'Perfekt', 'Plusquamperfekt', 'Futur I', 'Konjunktiv II'].filter(x => ts.includes(x)), t, 'tense')}</div><dl class="six" lang="de">${[0, 3, 1, 4, 2, 5].map(i => `<dt style="--o:${i}">${P[i]}</dt><dd style="--o:${i}">${esc(c.forms[t][i])}</dd>`).join('')}</dl>` : '<p class="soft">Wiktionary has no full table for this verb.</p>');
+    body = `<div class="steps" lang="de">${(c.parts || []).map((p, i) => `<span><small>${names[i]}</small>${esc(p)}</span>`).join('')}</div>` + (t ? `<div class="row">${chips(['Präsens', 'Präteritum', 'Perfekt', 'Plusquamperfekt', 'Futur I', 'Konjunktiv II'].filter(x => ts.includes(x)), t, 'tense')}</div><dl class="six" lang="de">${[0, 3, 1, 4, 2, 5].map(i => `<dt style="--o:${i}">${P[i]}</dt><dd style="--o:${i}">${esc(c.forms[t][i])}</dd>`).join('')}</dl>` : `<p class="soft">${c.lite ? 'Getting the forms from Wiktionary.' : 'Wiktionary has no full table for this verb.'}</p>`);
   } else if (c.pos === 'noun') {
     const A = {der: ['der', 'den', 'dem', 'des'], die: ['die', 'die', 'der', 'der'], das: ['das', 'das', 'dem', 'des']}[c.article] || ['', '', '', ''], pl = ['die', 'die', 'den', 'der'];
     const one = (c.cases || []).some(r => r[1]), many = (c.cases || []).some(r => r[2]);
@@ -201,13 +262,13 @@ function idiomView(c) {
 }
 
 /* ---------- mouth ---------- */
-let pose, raf, playing;
+let pose, raf, playing; const TRAIN = {'ʀ': 'ʁ', 'r': 'ʁ', 'g': 'ɡ', 'ɑ': 'a', 'ɑː': 'aː', 'ɛː': 'ɛ', i: 'iː', e: 'eː', y: 'yː', 'ø': 'øː', u: 'uː', o: 'oː'};
 function drawMouth(p, at) { const a = $('#mside'), b = $('#mfront'); if (!a) return; a.innerHTML = Mouth.side(p, at); b.innerHTML = Mouth.front(p); }
 function showSound(i, quick) {
   const c = card(); if (!c) return; const s = Mouth.sounds(c.ipa || '')[i]; if (!s || !$('#mhow')) return;
   S.snd = i; const m = Mouth.info(s);
   document.querySelectorAll('#tiles button').forEach((b, n) => b.setAttribute('aria-pressed', n === i));
-  $('#mhow').innerHTML = `<p>${esc(m.tip)}</p><dl class="facts"><dt>Lips</dt><dd>${esc(m.lips)}</dd><dt>Voice</dt><dd>${m.voice ? 'On (your throat hums)' : 'Off'}</dd><dt>Air</dt><dd>${esc(m.air)}</dd></dl>`;
+  $('#mhow').innerHTML = `<p>${esc(m.tip)}</p><dl class="facts"><dt>Lips</dt><dd>${esc(m.lips)}</dd><dt>Voice</dt><dd>${m.voice ? 'On (your throat hums)' : 'Off'}</dd><dt>Air</dt><dd>${esc(m.air)}</dd></dl>${Trainer.has(TRAIN[s.key] || s.key) ? `<p><a href="#sounds=${encodeURIComponent(TRAIN[s.key] || s.key)}">Train this sound</a></p>` : ''}`;
   cancelAnimationFrame(raf); const from = pose || m.pose, t0 = performance.now(), ms = quick || matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 240;
   const step = t => { const k = ms ? Math.min(1, (t - t0) / ms) : 1; pose = Mouth.lerp(from, m.pose, k * k * (3 - 2 * k)); drawMouth(pose, k === 1 ? m.at : null); if (k < 1) raf = requestAnimationFrame(step); };
   step(t0);
@@ -264,7 +325,7 @@ async function findPics(q) {
 // Fills in a picture where a card has none: a drawing if there is one, otherwise the lead photo of the noun's Wikipedia article.
 function fillArt(c) { if (c.pic || c.nopic) return false; const a = defaultArt(c); if (a && ART[a]) c.pic = {art: a}; return !!c.pic; }
 async function leadPic(c) {
-  if (!c || c.pic || c.nopic || c.tried || c.pos !== 'noun') return;
+  if (c && c.lite) return enrich(c); if (!c || c.pic || c.nopic || c.tried || c.pos !== 'noun') return;
   try { const l = await Wikt.lead(c.word); c.tried = true; if (l && !c.pic) c.pic = await keep(l); await save(c, 'quiet'); if (c.pic && card() === c && S.view === 'word' && !/TEXTAREA|INPUT/.test(document.activeElement.tagName)) render(); } catch (e) {}
 }
 
@@ -422,7 +483,7 @@ function reviewView() {
 }
 
 /* ---------- backup ---------- */
-const dump = () => JSON.stringify({app: 'germanlab', version: 2, days: days(), cards});
+const dump = () => JSON.stringify({app: 'germanlab', version: 2, days: days(), known: [...known].join('|'), ear: JSON.parse(mem('Ear') || '{}'), cards});
 const stamp = () => `merkwuerdig-${new Date().toLocaleDateString('sv')}`;
 const saved = () => { mem('Backup', Date.now()); if (S.view === 'words') render(); };
 function backup() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([dump()], {type: 'application/json'})); a.download = stamp() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); toast(`Saved a backup of ${cards.length} cards to your downloads.`); saved(); }
@@ -444,7 +505,8 @@ async function restore(file) {
     const i = cards.findIndex(k => k.id === c.id); if (i < 0) { cards.push(c); await save(c, 'quiet'); n++; } else { const m = merge(cards[i], c); if (m) { cards[i] = m; await save(m, 'quiet'); u++; } }
   }
   if (j.days && typeof j.days === 'object') { const d = days(); for (const k in j.days) if (/^\d+$/.test(k) && +j.days[k] > 0) d[k] = Math.max(d[k] || 0, +j.days[k]); mem('Days', JSON.stringify(d)); }
-  cards.sort((a, b) => (b.added || 0) - (a.added || 0)); render(); toast(n || u ? `${n} new, ${u} brought up to date.` : 'Nothing new in this file. You already have the latest.');
+  const k0 = known.size; if (typeof j.known === 'string') { const have = cardKeys(); for (const k of j.known.split('|')) if (k && k.length < 80 && !have.has(k)) known.add(k); saveKnown(); } if (j.ear && typeof j.ear === 'object' && !mem('Ear')) mem('Ear', JSON.stringify(j.ear));
+  cards.sort((a, b) => (b.added || 0) - (a.added || 0)); render(); toast(known.size > k0 ? `${n} new, ${u} brought up to date, ${num(known.size - k0)} more known words.` : n || u ? `${n} new, ${u} brought up to date.` : 'Nothing new in this file. You already have the latest.');
 }
 
 /* ---------- events ---------- */
@@ -475,13 +537,14 @@ const act = {
   mute: () => { mem('Mute', muted() ? '0' : '1'); if (muted()) { audio.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); } render(); }, goon: () => { startReview(false); render(); }, moreNew: () => { bonus += 5; startReview(false); render(); }, level: v => { Importer.level(v); mem('Level', 1); mem('Help', 1); S.help = false; if (/^A/.test(v)) location.hash = '#sets'; else render(); }, addset: addSet, addone: addOne, saybook: v => speak(v.replace(/ …|…/g, ''), .95), send, revhear: () => hear(R.last, 1),
   key: v => { const i = $('#ans'); i.setRangeText(v, i.selectionStart, i.selectionEnd, 'end'); i.focus(); }
 };
-Object.assign(act, Bench.act, Importer.act, {checked: () => { const c = card(); delete c.ai; c.examples = (c.examples || []).map(exText); save(c); render(); toast('Marked as checked.'); }});
+Object.assign(act, Bench.act, Importer.act, Trainer.act, baseAct, {homelearn: v => { const w = Base.all()[+v]; addBase([w]); toast(`Added „${w.word}“.`); render(); const i = $('#find'); if (i) { i.focus(); hint(); } }}, {checked: () => { const c = card(); delete c.ai; c.examples = (c.examples || []).map(exText); save(c); render(); toast('Marked as checked.'); }});
 Importer.start({cards: () => cards, today, toast, words, build, lookup: Wikt.lookup, phrase: newPhrase, many: addMany, dueToday: () => 0, add: async c => { cards.unshift(c); await save(c); }, redraw: () => S.view === 'import' && render()});
+Trainer.start(() => S.view === 'sounds' && render(), {toast, speak: w => speak(w, .9)});
 Bench.start(() => S.view === 'lab' && render(), {lookup: Wikt.lookup, offline: () => toast(offline), find: v => act.family(v)});
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && act[b.dataset.a]) act[b.dataset.a](b.dataset.v, b); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closePeek(); if (S.view === 'review' && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { const b = $(`.opts [data-n="${e.key}"]:not(:disabled)`); if (b) b.click(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePeek(); if (S.view === 'sounds' && !e.ctrlKey && !e.metaKey && !e.altKey) Trainer.keys(e); if (S.view === 'review' && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { const b = $(`.opts [data-n="${e.key}"]:not(:disabled)`); if (b) b.click(); } });
 document.addEventListener('input', e => {
-  const k = e.target.dataset.k, c = card(); if (e.target.id === 'find') { S.q = e.target.value; if (S.found || S.asphrase) { S.found = S.asphrase = null; document.querySelectorAll('.pickword').forEach(x => x.remove()); } filterDeck(); hint(); } const rk = e.target.dataset.r; if (rk) { const x = R && (R.intro || R.last); if (x) { x[rk] = e.target.value; x.touched = true; saveSoon(x); } return; } if (!k || !c) return;
+  const k = e.target.dataset.k, c = card(); if (e.target.id === 'basefind') { S.bq = e.target.value; S.bn = 40; clearTimeout(S.bt); S.bt = setTimeout(() => { if (S.view !== 'base') return; const t = document.createElement('div'); t.innerHTML = baseView(); $('#baselist').innerHTML = t.querySelector('#baselist').innerHTML; }, 140); return; } if (e.target.id === 'find') { S.q = e.target.value; if (S.found || S.asphrase) { S.found = S.asphrase = null; document.querySelectorAll('.pickword').forEach(x => x.remove()); } filterDeck(); hint(); } const rk = e.target.dataset.r; if (rk) { const x = R && (R.intro || R.last); if (x) { x[rk] = e.target.value; x.touched = true; saveSoon(x); } return; } if (!k || !c) return;
   if (k === 'ex' || k === 'plain') c.idioms[S.idi][k] = e.target.value; else if (k === 'plain0') c.means = [e.target.value]; else if (k === 'en0') c.en = [e.target.value]; else c[k] = e.target.value;
   c.touched = true; saveSoon(c); if (k === 'sent' && S.gram) { S.gram = null; const g = $('.gram'); if (g) g.remove(); }
 });
@@ -491,15 +554,15 @@ document.addEventListener('submit', e => {
   if (f === 'photos') { S.pick.q = $('#photos').value; findPics({search: S.pick.q}); }
   if (f === 'link') { const u = $('#link').value.trim(), c = card(); if (!web(u)) return toast('Paste the full link, starting with https://'); (c.links = c.links || []).push(u); save(c); render(); }
 });
-document.addEventListener('change', e => { if (e.target.id === 'newcards') { mem('New', e.target.value); render(); } });
+document.addEventListener('change', e => { if (e.target.id === 'baseband') { S.bb = e.target.value; S.bn = 40; const y = scrollY; render(); scrollTo(0, y); return; } if (e.target.id === 'newcards') { mem('New', e.target.value); render(); } });
 $('#file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f || !S.pick) return; try { const src = await shrink(f), c = card(); slotSet(c, S.pick.slot, {src}); S.pick = null; save(c); render(); } catch (x) { toast('This picture could not be read. Try a JPG or PNG.'); } };
 $('#subs').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) Importer.readFile(f); };
 $('#restore').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); };
 
 function render() {
   const f = document.activeElement, key = f && f.dataset && f.dataset.a ? `[data-a="${f.dataset.a}"][data-v="${CSS.escape(f.dataset.v || '')}"]` : f && f.id ? '#' + f.id : '';
-  app.innerHTML = S.view === 'word' && card() ? wordView(card()) : S.view === 'lab' ? Bench.view() : S.view === 'sets' ? setsView() : S.view === 'import' ? Importer.view() : S.view === 'review' ? reviewView() : home();
-  document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#' + (['word', 'sets'].includes(S.view) ? 'words' : S.view) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  app.innerHTML = S.view === 'word' && card() ? wordView(card()) : S.view === 'lab' ? Bench.view() : S.view === 'sounds' ? Trainer.view() : S.view === 'base' ? baseView() : S.view === 'sets' ? setsView() : S.view === 'import' ? Importer.view() : S.view === 'review' ? reviewView() : home();
+  document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#' + (['word', 'sets', 'base'].includes(S.view) ? 'words' : S.view) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('#due').textContent = todo().length || '';
   if (S.view === 'word') showSound(S.snd, true); if (S.view === 'words') filterDeck();
   if (key && f !== document.body) { const n = app.querySelector(key); if (n) n.focus({preventScroll: true}); }
@@ -508,6 +571,8 @@ function route() {
   if (peek) { peek = null; drawPeek(); }
   const h = decodeURIComponent(location.hash.slice(1)); clearInterval(playing); S.pick = null; S.sure = false; S.gram = S.exbad = null; pose = null; dropMine();
   if (h.startsWith('word=')) { const id = h.slice(5); if (!cards.some(c => c.id === id)) { location.replace('#words'); return; } Object.assign(S, {view: 'word', id, snd: 0, idi: 0, more: false}); }
+  else if (h === 'sounds' || h.startsWith('sounds=')) { S.view = 'sounds'; Trainer.open(h.slice(7)); }
+  else if (h === 'base') { S.view = 'base'; S.sort = null; loadBase().then(() => S.view === 'base' && render()); }
   else if (h.startsWith('sets=') && bookList(h.slice(5))) { S.view = 'sets'; S.book = h.slice(5); }
   else { S.book = ''; S.view = ['lab', 'review', 'import', 'sets'].includes(h) ? h : 'words'; if (h === 'review') R = null; }
   render(); scrollTo(0, 0); if (S.view === 'word') leadPic(card());
@@ -533,6 +598,6 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigat
   for (const c of cards) { let ch = fillArt(c); const m = REWORD[(c.means || [])[0]]; if (m) { c.means[0] = m; const p = PHRASES.find(p => p.id === c.id); if (p) c.tone = p.tone; ch = true; } if (ch) save(c, 'quiet'); }
   // Text shared from another app, or a link ending in ?text=
   try { const q = new URLSearchParams(location.search), t = (q.get('text') || q.get('title') || '').replace(/https?:\/\/\S+/g, '').replace(/^[\s„“"”]+|[\s„“"”]+$/g, '').replace(/\s+/g, ' ').slice(0, 300); if (location.search) history.replaceState(null, '', location.pathname + '#words'); if (t) { if (t.split(' ').length > 3) S.asphrase = t; else S.q = t; } } catch (e) {}
-  route(); if (S.q) hint(); if (!await Store.ready()) toast('This browser blocks storage here, so changes will not be kept.');
+  route(); if (S.q) hint(); setTimeout(fillLater, 4000); if (!await Store.ready()) toast('This browser blocks storage here, so changes will not be kept.');
 })();
 })();
