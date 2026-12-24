@@ -163,9 +163,10 @@ def test_home_page_on_a_phone(open_app):
     g.wait_for_selector('.welcome')
 
 
-def test_a_right_vowel_is_not_marked_wrong(open_app):
-    """An average ü must pass, also when the setup vowels had an accent. A u must not."""
-    g = open_app('#sounds')
-    r = g.evaluate("""() => { const own = {'iː': [270, 2300], 'aː': [639, 1225], 'uː': [330, 1150], f0: 120}, v = (F2, cal) => Voice.vowel({F1: 310, F2, f0: 120}, 'yː', cal).grade;
-      return [v(1505, null), v(1505, own), v(900, null), v(900, own)]; }""")
-    assert r == [2, 2, 0, 0]
+def test_recording_compares_and_does_not_judge(open_app):
+    g = open_app('#sounds=y%CB%90', german=True)
+    g.click('[data-a=sayit]')
+    g.wait_for_selector('.result [data-a=cmp]', timeout=8000)
+    text = g.inner_text('.result')
+    assert 'Vergleiche jetzt mit dem Ohr' in text and 'Klingt es eher wie ie?' in text
+    assert not g.locator('.vmap').count()

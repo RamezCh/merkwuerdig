@@ -34,7 +34,7 @@ In detail:
 - **Only German, if you like:** switch the whole app to German in Settings, with menus, meanings and lessons.
 - **Pictures from an image AI:** every card has a ready-made request for ChatGPT, Gemini or another image AI. Paste the finished picture straight onto the card.
 - **Explained in English, German or both:** choose on your first visit or in Settings. German meanings come from the German Wiktionary, read live, or from a plain German sentence. English fills in where there is none.
-- **Pronunciation:** every German sound on its own, with a recording, the mouth from the side and the front, and tips. Record yourself and the app measures the sound: for vowels it shows where your tongue and lips probably were and what to change, for hissing sounds how dark or sharp they are and whether your voice was on. 165 word pairs that differ in one sound (Kirche and Kirsche) train your ear and your mouth.
+- **Pronunciation:** every German sound on its own, with a recording, the mouth from the side and the front, and tips. Record yourself and compare by ear, with a hint for what each common mix-up needs. The app does not judge your voice: a microphone cannot tell what lips and tongue did. 165 word pairs that differ in one sound (Kirche and Kirsche) train your ear and your mouth.
 - **By place:** a phrasebook you can learn from. Twelve places (getting by, small talk, supermarket, out and about, offices and your flat, presentations, university and school, work, tech, doctor, working in medicine, gym), each with words, ready-made sentences and Redewendungen. Tap a line to hear it, add it to learn it. The search box finds these sentences too, in German or English. Eight sets of first words are there for beginners.
 - **Say it:** side and front view of the mouth for every sound, and the whole word in motion. Record yourself and compare; the recording never leaves your browser.
 - **Redewendungen:** a drawing of what the words literally say next to what they mean, with your own pictures and a plain version.
@@ -98,9 +98,7 @@ Every push to `main` runs the tests on GitHub. To release a new version, raise `
 
 Under Settings > Pages, set the source to "GitHub Actions". Then only versions that pass the tests go online.
 
-## How the sound measurement works
-
-`js/voice.js` finds the first two resonances of a vowel by linear prediction and compares them with published averages for Standard German ([Pätzold & Simpson 1997](https://blog.zhdk.ch/subtexte/files/2021/04/subtexte12.pdf), table 4 there). After **Set up my voice** the averages are stretched to fit three vowels of your own. For hissing sounds it compares the spectrum with the reference recording. It is a guide, not an examiner: a cheap microphone or background noise can move the result, and the mouth drawn from your voice is an estimate. Short stops like p and t are not measured, and for the soft sch in „Garage“ the voice is not checked. Recordings stay in memory on your device.
+## Pronunciation files
 
 `js/trainer.js` is the page, `js/pairs.js` the word pairs and links to their recordings on Wikimedia Commons (mostly CC BY-SA, see each file there), `js/base.js` and `js/base/` the word base.
 
