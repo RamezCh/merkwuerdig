@@ -71,7 +71,7 @@ This covers the app itself: its code, drawings and exercises. Dictionary text fr
 
 ## How the sound measurement works
 
-`js/voice.js` finds the first two resonances of a vowel by linear prediction and compares them with published averages for Standard German ([Pätzold & Simpson 1997](https://blog.zhdk.ch/subtexte/files/2021/04/subtexte12.pdf), table 4 there). After **Set up my voice** the averages are stretched to fit three vowels of your own. For hissing sounds it compares the spectrum with the reference recording. It is a guide, not an examiner: a cheap microphone or background noise can move the result, and the mouth drawn from your voice is an estimate. Short stops like p and t are not measured. Recordings stay in memory on your device.
+`js/voice.js` finds the first two resonances of a vowel by linear prediction and compares them with published averages for Standard German ([Pätzold & Simpson 1997](https://blog.zhdk.ch/subtexte/files/2021/04/subtexte12.pdf), table 4 there). After **Set up my voice** the averages are stretched to fit three vowels of your own. For hissing sounds it compares the spectrum with the reference recording. It is a guide, not an examiner: a cheap microphone or background noise can move the result, and the mouth drawn from your voice is an estimate. Short stops like p and t are not measured, and for the soft sch in „Garage“ the voice is not checked. Recordings stay in memory on your device.
 
 `js/trainer.js` is the page, `js/pairs.js` the word pairs and links to their recordings on Wikimedia Commons (mostly CC BY-SA, see each file there), `js/base.js` and `js/base/` the word base.
 

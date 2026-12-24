@@ -41,7 +41,7 @@ async function judge(k, m) {
     r.head = v.grade === 2 ? 'Very close to the target.' : v.grade ? 'Close.' : 'Not there yet.'; if (pair) r.head += ` It sounded more like the ${NAME[n][0]} in „${NAME[n][1]}“.`; if (!r.tips.length && v.grade < 2) r.tips = [p.tip];
     const w = v.near.slice(0, 3).map(([x, d]) => [Mouth.all[x].pose, 1 / (d + .03) ** 2]); let q = w[0][0], s = w[0][1]; for (const [y, g] of w.slice(1)) { s += g; q = Mouth.lerp(q, y, g / s); } r.pose = q; return r;
   }
-  const on = m.voiced > .45; r.voice = on; const vb = p.voice && !on ? 'Your voice was off. Hum while you say it: your throat should vibrate.' : !p.voice && on && !STOP.includes(k) ? 'Your voice was on. Use only air: your throat should not vibrate.' : '';
+  const on = m.voiced > .45; r.voice = on; const vb = p.voice && !on && k !== 'ʒ' ? 'Your voice was off. Hum while you say it: your throat should vibrate.' : !p.voice && on && !STOP.includes(k) ? 'Your voice was on. Use only air: your throat should not vibrate.' : '';
   if (vb) r.tips.push(vb); r.grade = vb ? 0 : 2; r.head = vb ? 'Not there yet.' : 'Your voice is right.';
   if (HISS.includes(k)) { const f = await refOf(k); if (f) { r.ref = f; const d = Math.log(m.bright / f.bright), g = Math.abs(d) < .2 ? 2 : Math.abs(d) < .42 ? 1 : 0; r.grade = Math.min(r.grade, g); if (g < 2) r.tips.push(`Yours sounds ${d < 0 ? 'darker' : 'sharper'} than the recording. ${(BRIGHT[k] || ['', ''])[d < 0 ? 0 : 1]}`.trim()); if (!vb) r.head = ['Not there yet.', 'Close.', 'Very close to the recording.'][g]; } }
   else if (!vb) { r.head = 'Now compare by ear.'; r.ear = 1; } return r;
