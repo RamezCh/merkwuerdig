@@ -161,3 +161,11 @@ def test_home_page_on_a_phone(open_app):
     assert g.locator('.hmore > details[open]').count() == 3, 'panels stay open when the page is drawn again'
     g.tap('.hhero .main')
     g.wait_for_selector('.welcome')
+
+
+def test_a_right_vowel_is_not_marked_wrong(open_app):
+    """An average ü must pass, also when the setup vowels had an accent. A u must not."""
+    g = open_app('#sounds')
+    r = g.evaluate("""() => { const own = {'iː': [270, 2300], 'aː': [639, 1225], 'uː': [330, 1150], f0: 120}, v = (F2, cal) => Voice.vowel({F1: 310, F2, f0: 120}, 'yː', cal).grade;
+      return [v(1505, null), v(1505, own), v(900, null), v(900, own)]; }""")
+    assert r == [2, 2, 0, 0]

@@ -7,7 +7,7 @@ const REF = {'iː': [329,2316,290,1986], 'ɪ': [391,2136,343,1803], 'yː': [342,
   'aː': [779,1347,639,1225], 'a': [751,1460,608,1309], 'oː': [438,953,380,907], 'ɔ': [573,1174,506,1060], 'uː': [350,1048,309,961], 'ʊ': [450,1184,382,1058], 'ɐ': [590,1608,503,1372], 'ə': [420,1746,370,1521]};
 // The single-sound recordings in the app, measured with this same code (one man, F1/F2 in Hz). Copying them counts as right too.
 const REC = {'iː': [244,2534], 'ɪ': [363,2086], 'eː': [324,2495], 'ɛ': [567,1921], 'aː': [666,1127], 'a': [666,1127], 'yː': [233,2009], 'ʏ': [366,1584], 'øː': [314,1486], 'œ': [558,1465], 'uː': [288,696], 'ʊ': [412,993], 'oː': [360,555], 'ɔ': [585,839]};
-const med = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
+const L = Math.log, med = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 // Linear resampling after a simple low-pass is enough for the vowel range
 function resample(x, sr, to) {
   if (sr <= to) return x; const r = sr / to, n = Math.floor(x.length / r), w = Math.ceil(r * 8), y = new Float32Array(n), fc = .46 / r;
@@ -62,16 +62,17 @@ function analyse(x, sr, want) {
   if (want === 'hum') { const lw = resample(x.slice(a, b), sr, 1000), k = 90, rms = v => Math.sqrt(v.reduce((t, q) => t + q * q, 0) / v.length), low = rms(lw), all = rms(y); let on = 0, t = 0;
     for (let i = 0; i + k <= lw.length; i += 15) { let best = 0; for (let g = 3; g <= 14; g++) { let s = 0, e = 0, f = 0; for (let j = i + 14; j < i + k; j++) { s += lw[j] * lw[j - g]; e += lw[j] * lw[j]; f += lw[j - g] * lw[j - g]; } best = Math.max(best, s / Math.sqrt(e * f || 1e-20)); } t++; if (best > .82) on++; } if (t) out.voiced = low > all * .2 ? on / t : 0; }
   // Vowel resonances: high voices need a wider range, so the ceiling follows the pitch
-  const hi = out.f0 > 165, sr2 = Math.min(rate, hi ? 11025 : 10000), z = resample(x.slice(a, b), sr, sr2), m = Math.floor(sr2 * .03), A = [], B = [];
-  for (let i = 0; i + m <= z.length; i += Math.floor(sr2 * .01)) { const f = new Float64Array(m); for (let j = 0; j < m; j++) f[j] = (z[i + j] - (i + j ? .97 * z[i + j - 1] : 0)) * (.54 - .46 * Math.cos(2 * Math.PI * j / (m - 1))); const r = formants(f, sr2, hi ? 10 : 11); if (r.length > 1) { A.push(r[0][0]); B.push(r[1][0]); } }
-  if (A.length > 2) { out.F1 = med(A); out.F2 = med(B); }
+  const hi = out.f0 > 165, sr2 = Math.min(rate, hi ? 11025 : 10000), z = resample(x.slice(a, b), sr, sr2), m = Math.floor(sr2 * .03), A = [], B = [], C = [];
+  for (let i = 0; i + m <= z.length; i += Math.floor(sr2 * .01)) { const f = new Float64Array(m); for (let j = 0; j < m; j++) f[j] = (z[i + j] - (i + j ? .97 * z[i + j - 1] : 0)) * (.54 - .46 * Math.cos(2 * Math.PI * j / (m - 1))); const r = formants(f, sr2, hi ? 10 : 11), q = formants(f, sr2, hi ? 8 : 9); if (r.length > 1) { A.push(r[0][0]); B.push(r[1][0]); } if (q.length > 1) C.push(q[1][0]); }
+  // sure: the resonance stays in one place, and a coarser measurement finds it in the same place
+  if (A.length > 2) { out.F1 = med(A); out.F2 = med(B); const at = f => Math.abs(L(f / out.F2)) < .16; out.sure = B.filter(at).length > B.length * .6 && C.length > 2 && Math.abs(L(med(C) / out.F2)) < .2; }
   // Average spectrum in 40 bands on a musical scale, loudest band = 0 dB
   const N = 1024, S = new Float64Array(BANDS); for (let i = a; i + N <= b; i += N / 2) { const re = new Float64Array(N), im = new Float64Array(N); for (let j = 0; j < N; j++) re[j] = x[i + j] * (.5 - .5 * Math.cos(2 * Math.PI * j / N)); fft(re, im); for (let k = 0; k < BANDS; k++) { const lo = bandAt(k - .5), up = bandAt(k + .5), k0 = Math.max(1, Math.round(lo * N / sr)), k1 = Math.min(N / 2 - 1, Math.max(k0, Math.round(up * N / sr))); let s = 0; for (let q = k0; q <= k1; q++) s += re[q] * re[q] + im[q] * im[q]; S[k] += s / (k1 - k0 + 1); } }
   const top = Math.max(...S) || 1; out.spec = [...S].map(v => Math.max(-40, 10 * Math.log10(v / top + 1e-9))); let cs = 0, cg = 0; for (let k = 0; k < BANDS; k++) { const f = bandAt(k), v = S[k] / top * f; if (f > 900) { cs += v * Math.log(f); cg += v; } } out.bright = cg ? Math.exp(cs / cg) : 0;
   return out;
 }
 /* ---------- your own vowel space ---------- */
-const L = Math.log, table = high => { const o = {}; for (const k in REF) o[k] = high ? [REF[k][0], REF[k][1]] : [REF[k][2], REF[k][3]]; return o; };
+const table = high => { const o = {}; for (const k in REF) o[k] = high ? [REF[k][0], REF[k][1]] : [REF[k][2], REF[k][3]]; return o; };
 const inv = m => { const [a, b, c, d, e, f, g, h, i] = m, D = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g); return Math.abs(D) < 1e-9 ? null : [e * i - f * h, c * h - b * i, b * f - c * e, f * g - d * i, a * i - c * g, c * d - a * f, d * h - e * g, b * g - a * h, a * e - b * d].map(x => x / D); };
 // Three vowels you said (iː, aː, uː) stretch the published averages until their corners sit on yours
 function space(cal) {
@@ -89,9 +90,11 @@ const okCal = c => c['iː'][1] > c['uː'][1] * 1.35 && c['aː'][0] > c['iː'][0]
 const dist = (a, b) => Math.hypot(L(a[0] / b[0]) * 1.15, L(a[1] / b[1]) * 1.25);
 // How a vowel compares with its target. near: the German vowels closest to what was said.
 function vowel(m, key, cal) {
-  const own = space(cal), avg = own || table(m.f0 > 165), rec = recSpace(own && cal, m.f0 > 165), me = [m.F1, m.F2], away = k => { const a = dist(me, avg[k]), b = rec[k] ? dist(me, rec[k]) : 9; return a <= b ? [a, avg[k]] : [b, rec[k]]; };
+  const own = space(cal), avg = own || table(m.f0 > 165), rec = recSpace(own && cal, m.f0 > 165), me = [m.F1, m.F2];
+  // Right is an area, not a point. The published averages always count too: a setup vowel said with an accent would otherwise move the target away
+  const pub = [m.f0 > 145, m.f0 > 200].map(h => table(h)), away = k => [avg, rec, ...(k === key ? pub : [])].filter(t => t[k]).map(t => [dist(me, t[k]), t[k]]).sort((a, b) => a[0] - b[0])[0];
   const near = Object.keys(avg).filter(k => k !== 'ə' && k !== 'ɐ' || k === key).map(k => [k, away(k)[0]]).sort((a, b) => a[1] - b[1]), [d, t] = away(key), map = {...avg, [key]: t};
-  let grade = d < (own ? .15 : .22) ? 2 : d < (own ? .3 : .4) ? 1 : 0; const other = near[0]; if (other[0] !== key && SAME[key] !== other[0]) { if (d > (own ? .12 : .2) && other[1] < d * .45) grade = 0; else if (d > (own ? .1 : .18)) grade = Math.min(grade, 1); }
+  let grade = d < (own ? .15 : .22) ? 2 : d < (own ? .3 : .4) ? 1 : 0; const other = near[0]; if (other[0] !== key && SAME[key] !== other[0]) { if (d > (own ? .2 : .27) && other[1] < d * .45) grade = 0; else if (d > (own ? .1 : .18)) grade = Math.min(grade, 1); }
   return {map, me, d, near, open: L(me[0] / t[0]), front: L(me[1] / t[1]), own: !!own, grade};
 }
 // Pairs that differ mainly in length, which a held sound cannot show

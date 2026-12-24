@@ -40,7 +40,7 @@ const S = {
   'ɛː': vowel('eh','ehL',N,'Like ɛ but long, as in „Käse“. Many speakers say eː here instead.'),
   'a': vowel('a','aL','Open','Short. Drop the jaw and keep the tongue low, as in „Mann“.'),
   'aː': vowel('aa','aaL','Wide open','Long, with the jaw at its lowest, as in „Name“.'),
-  'yː': vowel('i','yL',R + ', small opening','Say ie, freeze your tongue, then round your lips. That is ü in „über“.'),
+  'yː': vowel('i','yL',R + ', small opening','Say English “ee” (German ie), freeze your tongue, then round your lips. That is ü in „über“. Do not start from the German E: with round lips it becomes ö.'),
   'ʏ': vowel('ih','yLax',R,'Say the short i of „Kind“ and round your lips, as in „fünf“.'),
   'øː': vowel('e','oeL',R,'Say eh as in „See“, keep the tongue still and round your lips, as in „schön“.'),
   'œ': vowel('eh','oeLax',R + ', more open','Say the e of „Bett“ and round your lips, as in „können“.'),
