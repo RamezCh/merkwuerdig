@@ -14,7 +14,7 @@ The online version can be installed as an app on a phone or computer and then op
 ## What it does
 
 - **Words:** type a German or English word and the card fills itself: article, forms, IPA, a human recording, meanings, examples, idioms and, where there is one, a photo. Blue is *der*, red is *die*, green is *das*.
-- **Starter words:** eight topics with ten everyday words each, with a sentence and its translation.
+- **Everyday situations:** a phrasebook you can learn from. Twelve places (getting by, small talk, supermarket, out and about, offices and your flat, presentations, university and school, work, tech, doctor, working in medicine, gym), each with words, ready-made sentences and Redewendungen. Tap a line to hear it, add it to learn it. The search box finds these sentences too, in German or English. Eight sets of first words are there for beginners.
 - **Say it:** side and front view of the mouth for every sound, and the whole word in motion. Record yourself and compare; the recording never leaves your browser.
 - **Redewendungen:** what the words say next to what they mean, with your own pictures and a plain version.
 - **Phrases:** 30 to start with, each with plain German, tone and an example. Paste a list to add your own.
@@ -65,4 +65,4 @@ This covers the app itself: its code, drawings and exercises. Dictionary text fr
 
 ## Files
 
-`js/wiktionary.js` reads entries, `js/mouth.js` holds the sounds and drawings, `js/lab.js` the word lab's content, `js/scenes.js` its drawings, `js/bench.js` how it behaves, `js/phrases.js` the starter phrases, `js/sets.js` the starter words, `js/import.js` the importer, `js/compose.js` drawings from descriptions, `js/store.js` saves cards, `js/app.js` is the interface. Plain scripts, no build step.
+`js/wiktionary.js` reads entries, `js/mouth.js` holds the sounds and drawings, `js/lab.js` the word lab's content, `js/scenes.js` its drawings, `js/bench.js` how it behaves, `js/phrases.js` the starter phrases, `js/sets.js` the first words, `js/situations.js` the situations and `js/situation-scenes.js` their pictures, `js/import.js` the importer, `js/compose.js` drawings from descriptions, `js/store.js` saves cards, `js/app.js` is the interface. Plain scripts, no build step.

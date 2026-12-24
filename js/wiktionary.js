@@ -3,7 +3,8 @@
 const API = 'https://de.wiktionary.org/w/api.php?origin=*&format=json&formatversion=2&';
 const COMMONS = 'https://commons.wikimedia.org/w/api.php?origin=*&format=json&formatversion=2&';
 const get = async (base, q) => {
-  const r = await fetch(base + new URLSearchParams(q));
+  // Wiktionary asks to slow down with a 429 when many words are added at once: wait and try again
+  let r; for (const wait of [3, 8, 20, 30, 0]) { r = await fetch(base + new URLSearchParams(q)); if (r.status !== 429 || !wait) break; Wikt.waiting = true; await new Promise(f => setTimeout(f, 1000 * wait)); } Wikt.waiting = false;
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();
 };

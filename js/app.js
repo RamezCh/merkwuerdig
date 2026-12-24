@@ -48,10 +48,10 @@ function home() {
   const n = todo().length, bk = backupAge();
   return `<div class="in home"><div class="hometop"><div><h1>Which word today?</h1>
   <form class="line find" data-f="find"><input id="find" type="search" aria-label="Find a card or add a German or English word" aria-describedby="findhelp" placeholder="German or English" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(S.q || '')}"><button class="main" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Looking up' : 'Add'}</button></form>
-  <div id="sugg" class="row" aria-live="polite"></div><p id="findhelp" class="soft small">Finds your own cards as you type. Press Add for a new word.</p>
+  <div id="sugg" class="row" aria-live="polite"></div><p id="findhelp" class="soft small">Finds your own cards as you type. Press Add for a new word.</p><div id="book"></div>
   ${S.found ? `<div class="pickword"><p>${S.english ? `German for “${esc(S.english)}”:` : 'Which one do you mean?'}</p>${S.found.map((e, i) => `<button type="button" class="${kind(e)}" data-a="take" data-v="${i}"><span><b>${title(e)}</b> <span class="soft">${esc(e.kind)}</span><br>${esc((S.english && e.en.join(', ')) || e.means[0] || e.en.join(', '))}</span></button>`).join('')}</div>` : ''}
   ${S.asphrase ? `<div class="pickword"><p class="long" lang="de">${words(S.asphrase)}</p><div class="row"><span class="soft">Tap a word to look it up, or</span><button type="button" data-a="savephrase">Save the whole line</button></div></div>` : ''}
-  <p class="manylink"><a href="#sets">Starter words</a> <span class="soft">by topic, or</span> <a href="#import">import your own</a> <span class="soft">from subtitles, a list or an AI</span></p>
+  <p class="manylink"><a href="#sets">Everyday situations</a> <span class="soft">with words and ready sentences, or</span> <a href="#import">import your own</a></p>
   </div><aside class="todo ${n ? '' : 'none-due'}"><p class="count">${n}</p><p>${n === 1 ? 'card' : 'cards'} to review today</p>${n ? '<a class="btn main" href="#review">Start review</a>' : cards.length ? '<p class="small soft">You are up to date.</p>' : ''}</aside></div>
   ${bk >= 7 && cards.length > 5 ? `<div class="note"><p>Your cards exist only in this browser, and you have not saved a copy ${localStorage.germanlabBackup ? `for ${bk} days` : 'yet'}.</p><button type="button" data-a="backup">Back up now</button></div>` : ''}
   ${helpView()}${cards.length > 8 ? `<div class="filter"><div class="row">${chips(['All', 'Due', ...(cards.some(hard) ? ['Difficult'] : []), 'Nouns', 'Verbs', 'Adjectives', 'Phrases'], S.show || 'All', 'show')}</div></div>` : ''}<p id="nohit" class="soft" hidden></p>
@@ -64,19 +64,56 @@ const LEVELS = [['A1', 'I’m just starting'], ['A2', 'The basics'], ['B1', 'I g
 const hard = c => (c.miss || 0) >= 3 && (c.box || 0) < 4;
 // Ready-made words by topic
 const inSet = w => { const [a, b] = w.de.includes(' ') ? w.de.split(' ') : ['', w.de]; return cards.some(c => c.word === b && (!a || c.article === a)); };
-const setsView = () => `<div class="in imp"><div><h1>Starter words</h1><p class="soft">Ten everyday words at a time, each with a sentence and its translation. You meet up to ${+(mem('New') || 10)} new cards a day, so one or two sets are plenty to begin with.</p></div><div class="sets">${SETS.map((s, i) => { const left = s.words.filter(w => !inSet(w)).length, me = S.busy === 'set' && S.set === i; return `<section class="stack"><h2>${s.name}</h2><p class="wordlist">${s.words.map(w => { const [a, b] = w.de.includes(' ') ? w.de.split(' ') : ['', w.de]; return `<span class="${a || kind({pos: /verb/i.test(s.name) ? 'verb' : 'adj'})}" lang="de">${a ? `<i>${a}</i> ` : ''}${esc(b)}</span>`; }).join(' ')}</p><div class="row">${left ? `<button type="button" class="${me ? 'main' : ''}" data-a="addset" data-v="${i}" ${S.busy ? 'disabled' : ''}>${me ? `Adding ${S.at} of ${left + S.at - 1}` : left === s.words.length ? 'Add these words' : `Add the other ${left}`}</button>` : '<span class="soft">You have all of these.</span>'}</div></section>`; }).join('')}</div>${cards.some(c => !starter(c)) ? '<div class="row"><a class="btn main" href="#review">Start review</a><a class="btn" href="#words">See your cards</a></div>' : ''}</div>`;
-async function addSet(i) {
-  if (S.busy) return; S.busy = 'set'; S.set = +i; S.at = 1; const list = SETS[i].words.filter(w => !inSet(w)), t = Date.now(); let n = 0, bad = 0; render();
-  for (const w of list) {
-    try { const {entries} = await Wikt.lookup(w.de), e = entries.length && Importer.best(entries, w); if (e) { const c = await build(e); c.en = w.en.replace(/^to /, '').replace(/, to /g, ', ').split(', '); c.examples = [{t: w.example, en: w.exen}, ...(c.examples || [])]; c.added = t - n; if (!c.pic && c.pos === 'noun') try { const l = await Wikt.lead(c.word); c.tried = true; if (l) c.pic = await keep(l); } catch (x) {} if (!cards.some(k => k.id === c.id)) { cards.unshift(c); await save(c); } n++; } else bad++; } catch (x) { bad++; }
-    S.at++; if (S.view === 'sets') render();
+const parts = w => !w.phrase && /^(der|die|das) /.test(w.de) ? [w.de.slice(0, 3), w.de.slice(4)] : ['', w.de];
+const owned = w => w.phrase ? cards.some(c => c.id === 'phrase|' + w.de) : inSet(w);
+const bookOf = s => [...s.words, ...(s.say || []), ...(s.idioms || [])];
+const bookList = s => s[0] === '~' ? SETS[+s.slice(1)] : SITUATIONS.find(x => x.id === s);
+const ask3 = l => { const left = l.filter(w => !owned(w)).length; return left ? l.length - left ? `Add the other ${left}` : `Add all ${left}` : ''; };
+// One line of the phrasebook: tap the text to hear it, tap Add to learn it
+const line = (key, w, i) => { const [a, b] = parts(w), have = owned(w), me = S.busy === 'set' && S.adding === w; return `<li class="${w.phrase ? 'phrase' : a || (/^to /.test(w.en) ? 'verb' : 'adj')}"><button type="button" class="sayit" data-a="saybook" data-v="${esc(w.de)}"><span lang="de"><b>${a ? `<i>${a}</i> ` : ''}${esc(b)}</b></span> <span class="soft">${esc(w.en)}</span>${w.plain || w.example ? `<span class="small soft" lang="de">${esc(w.phrase ? w.plain || w.example : w.example)}</span>` : ''}</button><button type="button" class="small ${have ? 'quiet' : ''}" data-a="addone" data-v="${esc(key)}/${i}" ${have || S.busy === 'set' ? 'disabled' : ''} aria-label="${have ? 'In your cards' : 'Add'}: ${esc(w.de)}">${have ? 'Added' : me ? 'Adding' : 'Add'}</button></li>`; };
+const places = () => `<div class="places">${SITUATIONS.map(s => { const l = bookOf(s), n = l.filter(owned).length; return `<a href="#sets=${s.id}"><div class="pic">${Compose.svg(s.scene, '')}</div><b>${s.name}</b><span class="soft small">${s.about}</span><span class="small">${n ? `${n} of ${l.length} added` : `${l.length} words and phrases`}</span></a>`; }).join('')}</div>`;
+const first = () => `<div><h2>First words</h2><p class="soft">New to German? Start here. Ten basic words at a time.</p></div><div class="row">${SETS.map((s, i) => `<a class="btn" href="#sets=~${i}">${s.name}${s.words.every(owned) ? ' ✓' : ''}</a>`).join('')}</div>`;
+function setsView() {
+  const key = S.book, s = key && bookList(key), lim = +(mem('New') || 10);
+  if (!s) return `<div class="in imp"><div><h1>Everyday situations</h1><p class="soft">Words and ready-made sentences for real life. Open one, tap a line to hear it, and add what you want to learn.</p></div>
+  ${beginner() ? first() + places() : places() + first()}</div>`;
+  const part = (name, about, l, from) => { if (!l || !l.length) return ''; const t = ask3(l), run = S.busy === 'set' && S.part === from; return `<section class="stack"><div class="parthead"><div><h2>${name}</h2>${about ? `<p class="soft small">${about}</p>` : ''}</div>${run ? `<span class="soft" role="status">Adding ${S.at} of ${S.of}</span>` : t ? `<button type="button" data-a="addset" data-v="${esc(key)}/${from}" ${S.busy === 'set' ? 'disabled' : ''}>${t}</button>` : '<span class="soft small">All added</span>'}</div><ul class="book">${l.map((w, i) => line(key, w, from + i)).join('')}</ul></section>`; };
+  const w = s.words.length, y = (s.say || []).length, mine = bookOf(s).some(owned);
+  return `<div class="in imp"><div><a class="soft" href="#sets">All situations</a><h1>${s.name}</h1>${s.about ? `<p class="soft">${s.about}</p>` : ''}<p class="soft small">Tap a line to hear it. Added cards are spread out for you, up to ${lim} new ones a day.</p></div>
+  ${part('Say it', 'Ready to use as they are.', s.say, w)}${part('Words', '', s.words, 0)}${part('Redewendungen', 'Not to be taken literally. The line below says what is meant.', s.idioms, w + y)}
+  ${mine ? '<div class="row"><a class="btn main" href="#review">Start review</a><a class="btn" href="#words">See your cards</a></div>' : ''}</div>`;
+}
+// Makes the card. Sentences are ready as they are, words get their grammar, sound and photo from Wiktionary.
+async function bring(w, added) {
+  if (owned(w)) return true; let c;
+  if (w.phrase) c = {...newPhrase(w.de, w.example), en: [w.en], means: w.plain ? [w.plain] : [], gap: w.gap || '', tone: w.tone || '', ...(w.scene ? {pic: {scene: w.scene}} : {})};
+  else {
+    const {entries} = await Wikt.lookup(w.de), e = entries.length && Importer.best(entries, w); if (!e) return false;
+    c = await build(e); c.en = w.en.replace(/^to /, '').replace(/, to /g, ', ').split(/, (?![^(]*\))/); c.examples = [{t: w.example, en: w.exen}, ...(c.examples || [])];
+    if (!c.pic && c.pos === 'noun') try { const l = await Wikt.lead(c.word); c.tried = true; if (l) c.pic = await keep(l); } catch (x) {}
   }
-  S.busy = ''; cards.sort((a, b) => (b.added || 0) - (a.added || 0)); render(); toast(bad ? `Added ${n}. ${bad} could not be loaded. Check your connection and try again.` : `Added ${n} words. They come up in your next review.`);
+  c.added = added; if (!cards.some(k => k.id === c.id)) { cards.unshift(c); await save(c); } return true;
+}
+async function addBook(list, part) {
+  if (S.busy) return; list = list.filter(w => !owned(w)); Object.assign(S, {busy: 'set', part, at: 1, of: list.length}); const t = Date.now(); let n = 0, bad = 0;
+  const show = () => { if (S.view === 'sets') { const y = scrollY; render(); scrollTo(0, y); } };
+  for (const w of list) { S.adding = w; if (!w.phrase && n) await new Promise(f => setTimeout(f, 250)); if (!w.phrase || !n) show(); try { if (await bring(w, t - n)) n++; else bad++; } catch (x) { bad++; } S.at++; }
+  S.busy = ''; S.adding = null; cards.sort((a, b) => (b.added || 0) - (a.added || 0)); if (S.view === 'sets') show(); else if (S.view === 'words' && document.activeElement.id !== 'find') render(); else { const d = $('#due'); if (d) d.textContent = todo().length || ''; }
+  try { navigator.storage.persist(); } catch (x) {}
+  toast(bad ? `Added ${n}. ${bad} could not be loaded. Check your connection and try again.` : n === 1 ? `Added „${list[0].de}“.` : `Added ${n}. They come up in your next reviews.`);
+}
+const addSet = v => { const [key, from] = v.split('/'), s = bookList(key), w = s.words.length, y = (s.say || []).length; return addBook(+from === 0 ? s.words : +from === w ? s.say : s.idioms, +from); };
+const addOne = v => { const [key, i] = v.split('/'); return addBook([bookOf(bookList(key))[+i]], -1); };
+// Lines from the situations that fit what is typed in the search box
+function bookHits(q) {
+  const box = $('#book'); if (!box) return; const f = x => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/[’']/g, ''), t = f(q.trim()), hits = [];
+  if (t.length > 2) for (const s of SITUATIONS) { const l = bookOf(s); for (let i = s.words.length; i < l.length && hits.length < 40; i++) { const at = (' ' + f(l[i].de + ' | ' + l[i].en)).search(new RegExp('[^a-z]' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))); if (at >= 0) hits.push([s, l[i], i]); } }
+  box.innerHTML = hits.length ? `<p class="small soft">Ready-made sentences</p><ul class="book">${hits.slice(0, 3).map(([s, w, i]) => line(s.id, w, i)).join('')}</ul>` : '';
 }
 // Suggestions while typing
 let hintT, hintN = 0;
 function hint() {
-  clearTimeout(hintT); const q = (S.q || '').trim(), n = ++hintN, box = $('#sugg'); if (!box) return; if (q.length < 2) { box.innerHTML = ''; return; }
+  clearTimeout(hintT); bookHits(S.q || ''); const q = (S.q || '').trim(), n = ++hintN, box = $('#sugg'); if (!box) return; if (q.length < 2) { box.innerHTML = ''; return; }
   hintT = setTimeout(async () => {
     let l = []; try { l = await Wikt.suggest(q.replace(/^(der|die|das|sich) /i, '')); } catch (e) {} if (n !== hintN || !$('#sugg')) return;
     const en = /^[a-z][a-z' -]{2,}$/i.test(q) && !/^(der|die|das|sich) /i.test(q);
@@ -308,12 +345,19 @@ function addAI(text) {
 let R = null;
 const FALL = ['etwas sehr schnell tun', 'jemanden anlügen', 'viel Geld ausgeben'];
 const cut = s => s.replace(/^\([^)]*\)\s*/, '').split(';')[0].slice(0, 110);
+// A short sentence to put back in order, or nothing if none fits
+function orderQ(lines, c) {
+  const e = lines.find(e => { const w = e.t.trim().split(/\s+/); return w.length > 3 && w.length < 10 && !/[.!?:;–„“"…].+/.test(e.t.trim().slice(0, -1)) && !e.t.includes('…') && new Set(w).size === w.length; }); if (!e) return null;
+  const w = e.t.trim().replace(/[.!?]+$/, '').split(/\s+/), m = mix(w.slice(1)); if (m.join() === w.slice(1).join()) m.reverse();
+  return {ask: e.en || `Make a sentence with „${c.word}“`, hint: 'Tap the words in the right order', ans: w.join(' '), tiles: m, first: w[0], full: e.t};
+}
 function question(c) {
   if (c.pos === 'phrase') {
     const n = c.reps || 0, en = (c.en || [])[0], ex = [c.sent, ...(c.examples || []).map(e => e.t || e), c.word].filter(Boolean), gap = c.gap || (c.word.match(/\p{L}+/gu) || []).sort((a, b) => b.length - a.length)[0] || c.word;
     const t = ex.find(t => new RegExp(`(?<!\\p{L})${gap}(?!\\p{L})`, 'u').test(t));
     const others = [...new Set(cards.filter(k => k.pos === 'phrase' && k.id !== c.id && k.en && k.en[0]).map(k => k.en[0]))].sort(() => Math.random() - .5).slice(0, 2);
     if (en && others.length === 2 && (n % 2 === 0 || !t)) return {pic: c.pic, ask: c.word, hint: 'What does it mean?', ans: en, opts: [en, ...others].sort(), de: 1};
+    const o = n % 4 === 3 && en && /[.!?]$/.test(c.word) && orderQ([{t: c.word, en}], c); if (o) return o;
     if (t) return {pic: c.pic, ask: t.replace(new RegExp(`(?<!\\p{L})${gap}(?!\\p{L})`, 'u'), '____'), hint: en || 'Fill the gap', ans: gap, de: 1};
     return {ask: en || c.word, hint: 'Type the phrase', ans: c.word};
   }
@@ -323,8 +367,7 @@ function question(c) {
   const lines = [c.sent && {t: c.sent}, ...(c.examples || []).map(e => typeof e === 'string' ? {t: e} : e)].filter(e => e && e.t.length < 90), line = lines.find(e => spot(c, e.t)), s = line && spot(c, line.t);
   if (s) T.push({ask: `${s[0]}____${s[2]}`, hint: `${line.en ? line.en + ' ' : ''}(${c.word}${en && !line.en ? ', ' + en : ''})`, ans: s[1], de: 1, full: line.t});
   if (c.pos === 'noun' && c.article && !c.pluralOnly) T.push({ask: `____ ${c.word}`, hint: 'Pick the article', ans: c.article, opts: ['der', 'die', 'das'], de: 1});
-  const ord = lines.find(e => { const w = e.t.trim().split(/\s+/); return w.length > 3 && w.length < 10 && !/[.!?:;–„“"].+/.test(e.t.trim().slice(0, -1)) && new Set(w).size === w.length; });
-  if (ord) { const w = ord.t.trim().replace(/[.!?]+$/, '').split(/\s+/); let m = mix(w.slice(1)); if (m.join() === w.slice(1).join()) m.reverse(); T.push({ask: ord.en || `Make a sentence with „${c.word}“`, hint: 'Tap the words in the right order', ans: w.join(' '), tiles: m, first: w[0], full: ord.t}); }
+  const ord = orderQ(lines, c); if (ord) T.push(ord);
   if (c.pic || (c.en && c.en.length)) T.push({pic: c.pic, ask: c.en && c.en.length ? c.en.join(', ') : 'Which word is this?', hint: 'Type the German word', ans: c.word});
   if (c.forms && c.forms['Präteritum']) T.push({ask: `Gestern: ich ____`, hint: `${c.word}, Präteritum`, ans: c.forms['Präteritum'][0], de: 1});
   if (c.forms && c.forms.Perfekt) T.push({ask: 'Heute: sie (she) ____', hint: `${c.word}, Perfekt (two words)`, ans: c.forms.Perfekt[2], de: 1});
@@ -429,7 +472,7 @@ const act = {
   install: async () => { const p = S.install; S.install = null; render(); if (p) p.prompt(); }, jump: v => { const e = $('#' + v); if (e) e.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); }, record, mine: () => playMine(), compare: () => hear(card(), 1, playMine), backup, restore: () => $('#restore').click(),
   extra: () => { startReview(true); render(); }, choose: v => answer(v), overrule, ear: () => hear(cards.find(c => c.id === R.ids[0]), 1), earslow: () => hear(cards.find(c => c.id === R.ids[0]), .6),
   revnext: nextCard, met, introhear: () => hear(R.intro, 1), giveup: () => answer('', true), tile: v => { R.order.push(+v); render(); const n = $('.pool button:not(:disabled)') || $('[data-a=order]'); if (n && document.activeElement === document.body) n.focus(); }, untile: v => { R.order.splice(+v, 1); render(); }, order: () => answer([R.q.first, ...R.order.map(i => R.q.tiles[i])].join(' ')),
-  mute: () => { mem('Mute', muted() ? '0' : '1'); if (muted()) { audio.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); } render(); }, goon: () => { startReview(false); render(); }, moreNew: () => { bonus += 5; startReview(false); render(); }, level: v => { Importer.level(v); mem('Level', 1); mem('Help', 1); S.help = false; if (/^A/.test(v)) location.hash = '#sets'; else render(); }, addset: addSet, send, revhear: () => hear(R.last, 1),
+  mute: () => { mem('Mute', muted() ? '0' : '1'); if (muted()) { audio.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); } render(); }, goon: () => { startReview(false); render(); }, moreNew: () => { bonus += 5; startReview(false); render(); }, level: v => { Importer.level(v); mem('Level', 1); mem('Help', 1); S.help = false; if (/^A/.test(v)) location.hash = '#sets'; else render(); }, addset: addSet, addone: addOne, saybook: v => speak(v.replace(/ …|…/g, ''), .95), send, revhear: () => hear(R.last, 1),
   key: v => { const i = $('#ans'); i.setRangeText(v, i.selectionStart, i.selectionEnd, 'end'); i.focus(); }
 };
 Object.assign(act, Bench.act, Importer.act, {checked: () => { const c = card(); delete c.ai; c.examples = (c.examples || []).map(exText); save(c); render(); toast('Marked as checked.'); }});
@@ -465,7 +508,8 @@ function route() {
   if (peek) { peek = null; drawPeek(); }
   const h = decodeURIComponent(location.hash.slice(1)); clearInterval(playing); S.pick = null; S.sure = false; S.gram = S.exbad = null; pose = null; dropMine();
   if (h.startsWith('word=')) { const id = h.slice(5); if (!cards.some(c => c.id === id)) { location.replace('#words'); return; } Object.assign(S, {view: 'word', id, snd: 0, idi: 0, more: false}); }
-  else { S.view = ['lab', 'review', 'import', 'sets'].includes(h) ? h : 'words'; if (h === 'review') R = null; }
+  else if (h.startsWith('sets=') && bookList(h.slice(5))) { S.view = 'sets'; S.book = h.slice(5); }
+  else { S.book = ''; S.view = ['lab', 'review', 'import', 'sets'].includes(h) ? h : 'words'; if (h === 'review') R = null; }
   render(); scrollTo(0, 0); if (S.view === 'word') leadPic(card());
 }
 addEventListener('hashchange', route);
