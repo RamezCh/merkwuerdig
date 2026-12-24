@@ -18,7 +18,7 @@ let bonus = 0;
 const waiting = () => cards.filter(c => isDue(c) && isNew(c) && !(beginner() && starter(c) && c.pos === 'phrase')).sort((a, b) => !!starter(a) - !!starter(b) || a.due - b.due || (b.added || 0) - (a.added || 0));
 // Today's review: everything that is due, plus a limited number of new cards
 const todo = () => [...cards.filter(c => isDue(c) && !isNew(c)), ...waiting().slice(0, Math.max(0, +(mem('New') || 10) + bonus - cards.filter(c => c.first === today()).length))];
-let tt; let undo = null; const toast = (m, back) => { const t = $('#toast'); t.textContent = m; undo = back || null; if (back) { const b = document.createElement('button'); b.type = 'button'; b.dataset.a = 'undo'; b.textContent = 'Undo'; t.append(' ', b); } t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => { t.classList.remove('on'); undo = null; }, back ? 8000 : 3800); };
+let tt; let undo = null; let toastAt = 0; const toast = (m, back) => { toastAt = Date.now(); const t = $('#toast'); t.textContent = m; undo = back || null; if (back) { const b = document.createElement('button'); b.type = 'button'; b.dataset.a = 'undo'; b.textContent = 'Undo'; t.append(' ', b); } t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => { t.classList.remove('on'); undo = null; }, back ? 8000 : 3800); };
 // "mod" is the last change to a card's content, "rev" the last answer. Restoring a backup uses them to keep the newer half of each.
 const save = (c, how) => { if (how === 'rev') c.rev = Date.now(); else if (how !== 'quiet') c.mod = Date.now(); return Store.put(c).catch(() => toast('Could not save. Your browser storage may be full or blocked.')); };
 const saveSoon = c => { clearTimeout(saves[c.id]); saves[c.id] = setTimeout(() => { delete saves[c.id]; save(c); }, 400); };
@@ -84,8 +84,9 @@ const tile = (href, art, name, about, extra) => `<a class="tile2" href="${href}"
 const drawn = (bg, ...items) => Compose.svg({background: bg, items: items.map((x, i) => typeof x === 'string' ? {thing: x, size: 'medium', on: 'ground', at: (i + .5) / items.length * 100} : x)}, '');
 const TILES = {
   sets: () => { const n = SITUATIONS.reduce((t, s) => t + bookOf(s).filter(owned).length, 0); return tile('#sets', drawn('green', 'person', 'bag', 'apple'), 'By place', 'What to say at the supermarket, the doctor, the gym, work or an office.', n ? `${n} added` : ''); },
-  level: () => tile('#base', drawn('blue', 'book', 'happy person', 'star'), 'By level', 'A1 to C2. Test how many words you know, then learn the ones you don’t.', known.size ? `${num(known.size)} known` : ''),
-  topic: () => tile('#base=topic', drawn('orange', 'dog', 'apple', 'train'), 'By topic', 'Food, work, money, animals, feelings and 17 more.'),
+  base: () => tile('#base', drawn('orange', 'dog', 'apple', 'train'), 'By level and topic', 'Pick A1 to C2, tap a picture, learn the words you don’t know.', known.size ? `${num(known.size)} known` : ''),
+  grammar: () => { const n = Object.keys(Learn.done()).length; return tile('#grammar', drawn('blue', 'book', 'lightbulb', 'person'), 'Grammar', 'The idea behind each rule, then six questions.', n ? `${n} of ${LESSONS.length} lessons done` : ''); },
+  idioms: () => tile('#idioms', Compose.svg(SITUATIONS.flatMap(s => s.idioms).find(i => /Tomaten/.test(i.de)).scene, ''), 'Idioms', 'Tomatoes on your eyes? Guess the meaning from the picture.'),
   import: () => tile('#import', drawn('purple', 'tv', 'arrow right', 'paper'), 'From your own text', 'Turn subtitles, notes or any topic into cards with the AI you already use.'),
   ear: () => tile('#sounds=!', drawn('yellow', 'face with big ears', 'bell'), 'Listening challenge', 'Kirche or Kirsche? Ten quick rounds to sharpen your ear.'),
   sounds: () => tile('#sounds', drawn('red', 'person', 'speech bubble', 'microphone'), 'Pronunciation', 'See the mouth for every sound, record yourself and compare.'),
@@ -95,18 +96,20 @@ const tiles = (...k) => `<div class="tiles">${k.map(x => TILES[x]()).join('')}</
 // First visit: say what this is, ask one question, show the way
 const welcome = () => `<section class="welcome"><h1>Learn German words that stick</h1><p class="lead">Every word gets a picture, its sound and a sentence from your own life.</p>
   <div class="stack"><h2>Explain words in</h2>${explainRow()}</div>
-  <div class="stack"><h2>How much German do you know?</h2><div class="row">${LEVELS.map(([v, t]) => `<button type="button" data-a="level" data-v="${v}" aria-pressed="${!!mem('Level') && v === Importer.level()}">${t}</button>`).join('')}</div></div></section>`;
+  <div class="stack"><h2>What is your level?</h2>${levelRow()}<p class="soft">Not sure? <a href="#level=find">Find my level</a> in a few minutes.</p></div></section>`;
+const levelRow = () => `<div class="cefr" role="group" aria-label="My level">${LEVELS.map(([v, t]) => `<button type="button" data-a="level" data-v="${v}" aria-pressed="${!!mem('Level') && v === Importer.level()}"><b>${v}</b><span>${t}</span></button>`).join('')}</div>`;
 const explainRow = () => `<div class="row" role="group" aria-label="Explain words in">${EXPLAIN.map(([v, t]) => `<button type="button" data-a="explain" data-v="${v}" aria-pressed="${explain() === v}">${t}</button>`).join('')}</div>`;
-const guide = () => `<section class="guide" aria-label="How it works"><h2>How it works</h2><ol><li><a href="#find"><b>Find words</b><span class="soft">By level, by topic, by place, or look something up.</span></a></li><li><a href="#practise"><b>Practise</b><span class="soft">Review for a few minutes a day. Train your ear and your pronunciation.</span></a></li><li><a href="#words"><b>My words</b><span class="soft">All your cards. Open one to add your own sentence, picture or note.</span></a></li></ol></section>`;
+const guide = () => `<section class="guide" aria-label="How it works"><h2>How it works</h2><ol><li><a href="#find"><b>Find words</b><span class="soft">By level and topic, by place, or look something up.</span></a></li><li><a href="#practise"><b>Practise</b><span class="soft">Review a few minutes a day. Learn grammar, idioms and pronunciation.</span></a></li><li><a href="#words"><b>My words</b><span class="soft">All your cards. Open one to add your own sentence, picture or note.</span></a></li></ol></section>`;
+const nextUp = () => { const l = Learn.next(), lv = Importer.level(); return `<section class="stack"><h2>Next for you</h2><div class="tiles two">${l ? tile('#grammar=' + l.id, Learn.art(l), esc(l.name), esc(l.about), `Grammar ${l.level}`) : ''}${tile('#base=' + lv, drawn('orange', 'dog', 'apple', 'train'), `New ${lv} words`, 'Pick a topic and sort twenty words.', 'Words')}</div></section>`; };
 function todayView() {
   const fresh = (starterOnly() && !mem('Help')) || S.help, bk = backupAge(), last = cards.filter(c => !starter(c)).slice(0, 4);
   return `<div class="in page">${fresh ? welcome() : `<h1>Today</h1>${reviewCard()}`}
   ${fresh ? guide() : `<section class="stack"><h2>Look up a word</h2>${searchBox('Type a word in German or English to add it to your cards.')}</section>`}
   ${!fresh && bk >= 7 && cards.length > 5 ? `<div class="note"><p>Your cards exist only in this browser, and you have not saved a copy ${mem('Backup') ? `for ${bk} days` : 'yet'}.</p><button type="button" data-a="backup">Back up now</button></div>` : ''}
-  ${fresh ? '' : last.length ? `<section class="stack"><div class="parthead"><h2>Added lately</h2><a href="#words">See all ${cards.length}</a></div><div class="deck">${last.map(cardLink).join('')}</div></section>` : `<section class="stack"><h2>Find your first words</h2>${tiles('level', 'topic', 'sets', 'import')}</section>`}${fresh || !last.length ? '' : week()}</div>`;
+  ${fresh || !last.length ? '' : nextUp()}${fresh ? '' : last.length ? `<section class="stack"><div class="parthead"><h2>Added lately</h2><a href="#words">See all ${cards.length}</a></div><div class="deck">${last.map(cardLink).join('')}</div></section>` : `<section class="stack"><h2>Find your first words</h2>${tiles('base', 'sets', 'import')}</section>`}${fresh || !last.length ? '' : week()}</div>`;
 }
-const findView = () => `<div class="in page"><div><h1>Find words</h1><p class="lead">Choose the way that suits you. Everything you add becomes a card in My words.</p></div>${tiles('level', 'topic', 'sets', 'import')}<section class="stack"><h2>Looking for one word?</h2>${searchBox('Type it in German or English, then pick it or press Add.')}</section></div>`;
-const practiseView = () => `<div class="in page"><div><h1>Practise</h1><p class="lead">Start with your review. The rest is for when you want more.</p></div>${reviewCard()}${tiles('ear', 'sounds', 'lab')}</div>`;
+const findView = () => `<div class="in page"><div><h1>Find words</h1><p class="lead">Choose the way that suits you. Everything you add becomes a card in My words.</p></div>${tiles('base', 'sets', 'import')}<section class="stack"><h2>Looking for one word?</h2>${searchBox('Type it in German or English, then pick it or press Add.')}</section></div>`;
+const practiseView = () => `<div class="in page"><div><h1>Practise</h1><p class="lead">Start with your review. The rest is for when you want more.</p></div>${reviewCard()}${tiles('grammar', 'idioms', 'ear', 'sounds', 'lab')}</div>`;
 function wordsView() {
   return `<div class="in page"><div><h1>My words</h1><p class="lead">${cards.length ? 'Your cards. Open one to see how it is said and used, and to add your own sentence.' : 'Nothing here yet.'}</p></div>
   ${cards.length ? searchBox('Search your cards, or type a new word to add it.') : `<div><a class="btn main" href="#find">Find words</a></div>`}
@@ -116,7 +119,7 @@ function wordsView() {
 function settingsView() {
   const line = (name, about, ctl) => `<li><div><b>${name}</b><span class="soft">${about}</span></div><div class="row">${ctl}</div></li>`, bk = backupAge();
   return `<div class="in page"><h1>Settings</h1><section class="stack"><h2>Learning</h2><ul class="setlist">
-  ${line('My level', 'Decides what is suggested to you first.', `<select id="setlevel" aria-label="My level">${LEVELS.map(([v, t]) => `<option value="${v}" ${v === Importer.level() ? 'selected' : ''}>${t}</option>`).join('')}${LEVELS.some(l => l[0] === Importer.level()) ? '' : `<option selected value="${Importer.level()}">${Importer.level()}</option>`}</select>`)}
+  ${line('My level', 'Decides which words and lessons you see first. <a href="#level=find">Find my level</a>', '')}<li class="wide">${levelRow()}</li>
   ${line('Explain words in', 'With German you see the meaning from the German Wiktionary or a plain German sentence. English fills in where there is none.', explainRow())}
   ${line('New cards a day', 'More are waiting until tomorrow, so reviews stay short.', `<select id="newcards" aria-label="New cards a day">${[5, 10, 20, 50].map(x => `<option ${x === +(mem('New') || 10) ? 'selected' : ''}>${x}</option>`).join('')}</select>`)}
   ${line('Say the word after each answer', 'Helps you connect spelling and sound.', `<button type="button" data-a="mute">${muted() ? 'Turn on' : 'Turn off'}</button>`)}</ul></section>
@@ -125,7 +128,8 @@ function settingsView() {
   ${line('Bring cards in', 'From a backup or another device. The newer version of each card is kept.', '<button type="button" data-a="restore">Open a file</button>')}</ul></section>
   <section class="stack"><h2>The app</h2><ul class="setlist">${S.install ? line('Install as an app', 'Opens from your home screen and works offline.', '<button type="button" data-a="install">Install</button>') : ''}${line('How it works', 'The short introduction from your first visit.', '<button type="button" data-a="help">Show it</button>')}</ul></section></div>`;
 }
-const LEVELS = [['A1', 'I’m just starting'], ['A2', 'The basics'], ['B1', 'I get by'], ['B2', 'I’m comfortable'], ['C1', 'A lot']];
+const LEVELS = [['A1', 'First words'], ['A2', 'The basics'], ['B1', 'I get by'], ['B2', 'Comfortable'], ['C1', 'Fluent'], ['C2', 'Near native']];
+const setLevel = v => { Importer.level(v); mem('Level', 1); mem('Help', 1); S.help = false; };
 const hard = c => (c.miss || 0) >= 3 && (c.box || 0) < 4;
 // Ready-made words by topic
 const inSet = w => { const [a, b] = w.de.includes(' ') ? w.de.split(' ') : ['', w.de]; return cards.some(c => c.word === b && (!a || c.article === a)); };
@@ -180,7 +184,7 @@ function bookHits(q) {
   box.innerHTML = own + (hits.length ? `<p class="small soft" style="margin-top:14px">Ready-made sentences</p><ul class="book">${hits.slice(0, 3).map(([s, w, i]) => line(s.id, w, i)).join('')}</ul>` : '');
 }
 // The three ways to choose, on each of their pages
-const ways = cur => `<div class="ways" role="navigation" aria-label="Choose words by">${[['base', 'Level'], ['base=topic', 'Topic'], ['sets', 'Place']].map(([h, t]) => `<a href="#${h}" ${h === cur ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</div>`;
+const ways = cur => `<div class="ways" role="navigation" aria-label="Choose words by">${[['base', 'Level and topic'], ['sets', 'Place']].map(([h, t]) => `<a href="#${h}" ${h === cur ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</div>`;
 /* ---------- the word base ---------- */
 let known = new Set((mem('Known') || '').split('|').filter(Boolean)); const saveKnown = () => mem('Known', [...known].join('|'));
 const cardKeys = () => new Set(cards.filter(c => c.pos !== 'phrase').map(c => (c.pos === 'noun' && c.article ? {der: 'r ', die: 'e ', das: 's '}[c.article] : '') + c.word));
@@ -201,58 +205,49 @@ async function enrich(c) {
   } catch (x) {} S.filling = null;
 }
 let filler = 0; async function fillLater() { if (filler) return; filler = 1; await new Promise(f => setTimeout(f, 1200)); const l = [...new Set([...todo(), ...cards])].filter(c => c.lite).slice(0, 60); for (const c of l) { if (!navigator.onLine) break; await enrich(c); if (c.lite) break; await new Promise(f => setTimeout(f, 700)); } filler = 0; }
-// What a choice stands for: 0 to 5 a level, t3 a topic of living here, xa a topic of the word base
-const PAGE = 20, bandWords = v => v[0] === 't' ? (Base.topics()[+v.slice(1)] || {words: []}).words : v[0] === 'x' ? Base.all().filter(w => w.tags.includes(v[1])) : Base.all().slice(Base.BANDS[+v][1], Base.BANDS[+v][2]);
-const bandName = v => v[0] === 't' ? Base.topics()[+v.slice(1)].name : v[0] === 'x' ? Base.TOPICS.find(t => t.id === v[1]).name : Base.BANDS[+v][0];
-const isBand = v => /^[0-5]$/.test(v) || /^t\d+$/.test(v) && +v.slice(1) < 13 || /^x[a-z]$/.test(v) && Base.TOPICS.some(t => t.id === v[1]);
-const homeOf = v => v[0] === 't' ? ['sets', 'By place'] : v[0] === 'x' ? ['base=topic', 'By topic'] : ['base', 'By level'];
-const inLevel = (w, lv) => lv === '' || (w.i >= Base.BANDS[+lv][1] && w.i < Base.BANDS[+lv][2]);
+// What a choice stands for: 2 the level B1, 2m its animal words, xm animals of all levels, t3 a topic of living here
+const PAGE = 20, tagged = (l, t) => t ? l.filter(w => w.tags.includes(t)) : l;
+const bandWords = v => v[0] === 't' ? (Base.topics()[+v.slice(1)] || {words: []}).words : v[0] === 'x' ? tagged(Base.all(), v[1]) : tagged(Base.all().slice(Base.BANDS[+v[0]][1], Base.BANDS[+v[0]][2]), v[1]);
+const topicName = t => Base.TOPICS.find(x => x.id === t).name;
+const bandName = v => v[0] === 't' ? Base.topics()[+v.slice(1)].name : v[1] ? topicName(v[1]) : `The most common ${Base.BANDS[+v][0]} words`;
+const isBand = v => /^t\d+$/.test(v) ? +v.slice(1) < 13 : /^([0-5]|x[a-z]|[0-5][a-z])$/.test(v) && (!v[1] || Base.TOPICS.some(t => t.id === v[1]));
+const homeOf = v => v[0] === 't' ? ['sets', 'By place'] : v[0] === 'x' ? ['base', 'By level and topic'] : ['base=' + Base.BANDS[+v[0]][0], `${Base.BANDS[+v[0]][0]} topics`];
 const left = v => { const have = cardKeys(); return bandWords(v).filter(w => !known.has(w.key) && !have.has(w.key)).length; };
 const wordChip = w => `<button type="button" class="wchip ${w.article || w.pos}" data-a="flip" data-v="${w.i}" aria-pressed="${S.flip.has(w.i)}"><b lang="de">${w.article ? `<i>${w.article}</i> ` : ''}${esc(w.word)}</b>${S.flip.has(w.i) ? `<span>${glossH(w)}</span>` : ''}</button>`;
-const bandOptions = v => `<optgroup label="Level">${Base.BANDS.map(([n], i) => `<option value="${i}" ${v === String(i) ? 'selected' : ''}>${n}</option>`).join('')}</optgroup><optgroup label="Topic">${Base.TOPICS.map(t => `<option value="x${t.id}" ${v === 'x' + t.id ? 'selected' : ''}>${t.name}</option>`).join('')}</optgroup><optgroup label="Living here">${Base.topics().map((t, i) => `<option value="t${i}" ${v === 't' + i ? 'selected' : ''}>${t.name}</option>`).join('')}</optgroup>`;
 function baseView() {
-  const topic = S.by === 'topic', head = `${crumb('find', 'Find words')}<h1>Choose by ${topic ? 'topic' : 'level'}</h1>`;
-  if (!Base.all()) return `<div class="in imp"><div>${head}</div>${ways(topic ? 'base=topic' : 'base')}<p>${S.baseFail ? 'The words could not be loaded. Check your connection.' : 'Loading 20,000 words'}</p>${S.baseFail ? '<div><button type="button" data-a="baseretry">Try again</button></div>' : ''}</div>`;
-  const have = cardKeys();
-  if (S.sort) { const s = S.sort, l = s.test ? s.list.slice(s.at, s.at + PAGE) : s.list, un = l.filter(w => S.flip.has(w.i)).length, up = s.test ? ['base', 'By level'] : homeOf(s.v);
-    if (!s.test) needDefs(l, again('base'));
-    return `<div class="in imp"><div><a class="crumb" href="#${up[0]}" data-a="sortend">${up[1]}</a><h1>${s.test ? 'Which words don’t you know?' : s.name}</h1><p>${s.test ? `Page ${s.at / PAGE + 1} of ${s.list.length / PAGE}. ` : ''}Tap every word you <b>don’t</b> know. ${s.test ? 'Be strict: could you use it in a sentence?' : 'Its meaning appears, and it becomes a card.'}</p></div>${!s.test && s.v[0] === 'x' ? `<div class="row"><label for="sortlevel">Level</label><select id="sortlevel"><option value="">All, the most common first</option>${Base.BANDS.map(([n], i) => `<option value="${i}" ${S.lv === String(i) ? 'selected' : ''}>${n}</option>`).join('')}</select></div>` : ''}${l.length ? `<div class="wgrid">${l.map(wordChip).join('')}</div>
-    <div class="row sticky"><button type="button" class="main" data-a="sortnext">${s.test ? 'Next' : un ? `Learn ${un}, I know the other ${l.length - un}` : `I know all ${l.length}`}</button>${s.test ? '' : '<button type="button" data-a="sortskip">Decide later</button>'}<span class="soft small">${s.test ? '' : `${num(s.left)} left here`}</span></div>` : `<p class="soft">Nothing left to sort here. Choose another level${s.v[0] === 'x' ? ' or topic' : ''}.</p>`}</div>`; }
-  const stat = l => { let k = 0, c = 0; for (const w of l) if (known.has(w.key)) k++; else if (have.has(w.key)) c++; return [k, c, l.length]; }, bar = ([k, c, n]) => `<div class="meter two" role="img" aria-label="${k} known, ${c} learning, of ${n}"><span style="width:${k / n * 100}%"></span><span class="lrn" style="width:${c / n * 100}%"></span></div>`;
-  const r = S.testres, all = stat(Base.all().slice(0, 20000)), mine = Importer.level();
-  const levels = () => `${r ? `<div class="note est"><p>You probably know about <b>${num(r.n)}</b> of these words.</p>${r.upTo ? `<button type="button" class="main" data-a="markknown">Mark the first ${num(r.upTo)} as known</button>` : ''}<button type="button" class="quiet" data-a="testoff">Close</button></div>` : all[0] + all[1] < 200 ? '<div class="note est"><p><b>How many words do you know?</b> Find out in three minutes, so you can skip the easy ones.</p><button type="button" class="main" data-a="basetest">Start the test</button></div>' : ''}
-  <ul class="bands">${Base.BANDS.map(([n, from, to], i) => { const st = stat(bandWords(String(i))), rest = st[2] - st[0] - st[1]; return `<li><div><b>${n}</b>${n === mine ? ' <span class="small soft">your level</span>' : ''}<span class="small soft range">${from ? `Words ${num(from + 1)} to ${num(to)}` : `The first ${num(to)}`}</span></div>${bar(st)}<span class="soft small">${rest ? `${num(rest)} to sort` : 'All sorted'}</span>${rest ? `<a class="btn ${n === mine ? 'main' : ''}" href="#base=${i}" aria-label="Start with ${n}">Start</a>` : '<span></span>'}</li>`; }).join('')}</ul>
-  <div class="tally"><p><b>${num(all[0])}</b> known</p><p><b>${num(all[1])}</b> in your cards</p><p class="soft"><b>${num(all[2] - all[0] - all[1])}</b> to discover</p></div>`;
-  const topics = () => `<div class="places">${Base.TOPICS.map(t => { const st = stat(bandWords('x' + t.id)), n = st[0] + st[1]; return `<a href="#base=x${t.id}"><div class="pic">${drawn(t.colour, ...t.art)}</div><b>${t.name}</b><span class="small soft">${n ? `${n} of ${st[2]} sorted` : `${st[2]} words`}</span></a>`; }).join('')}</div>`;
-  return `<div class="in imp"><div>${head}<p class="lead">${topic ? 'Pick a topic. You get twenty words at a time, the most common first.' : '20,000 words, the most common first. You get twenty at a time.'}</p></div>${ways(topic ? 'base=topic' : 'base')}
-  ${topic ? topics() : levels()}
-  <section class="stack"><h2>Browse the list</h2><div class="line find2"><input id="basefind" type="search" aria-label="Search the word base" placeholder="German or English" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(S.bq || '')}"><select id="baseband" aria-label="Which words"><option value="">All words</option>${bandOptions(S.bb || '')}</select></div>
-  <div id="baselist">${baseList()}</div></section>
-  <p class="small soft">Levels are an estimate from how common a word is, not an official list. Topics are sorted by computer from the English meaning and checked by sampling. Words from Wiktionary and open frequency lists, CC BY-SA. <a href="https://github.com/RamezCh/merkwuerdig/blob/main/js/base/README.md" target="_blank" rel="noopener">Sources</a>.</p></div>`;
+  const lv = Learn.CEFR.includes(S.by) ? S.by : Importer.level(), li = Learn.CEFR.indexOf(lv), head = `${crumb('find', 'Find words')}<h1>Choose by level and topic</h1>`;
+  if (!Base.all()) return `<div class="in imp"><div>${head}</div>${ways('base')}<p>${S.baseFail ? 'The words could not be loaded. Check your connection.' : 'Loading 20,000 words'}</p>${S.baseFail ? '<div><button type="button" data-a="baseretry">Try again</button></div>' : ''}</div>`;
+  if (S.sort) { const s = S.sort, l = s.list, un = l.filter(w => S.flip.has(w.i)).length, up = homeOf(s.v), t = s.v[0] !== 't' && s.v[1]; needDefs(l, again('base'));
+    return `<div class="in imp"><div>${crumb(up[0], up[1])}<h1>${s.name}</h1><p>Tap every word you <b>don’t</b> know. Its meaning appears, and it becomes a card.</p></div>${t ? `<div class="lvls" role="navigation" aria-label="Level">${[...Learn.CEFR.map((n, i) => [n, i + t]), ['All levels', 'x' + t]].map(([n, v]) => `<a href="#base=${v}" ${v === s.v ? 'aria-current="page"' : ''}>${n}</a>`).join('')}</div>` : ''}${l.length ? `<div class="wgrid">${l.map(wordChip).join('')}</div>
+    <div class="row sticky"><button type="button" class="main" data-a="sortnext">${un ? `Learn ${un}, I know the other ${l.length - un}` : `I know all ${l.length}`}</button><button type="button" data-a="sortskip">Decide later</button><span class="soft small">${num(s.left)} left here</span></div>` : `<div class="note est"><p><b>All sorted.</b> ${t ? 'Try another level or topic.' : 'Pick what comes next.'}</p><a class="btn main" href="#${up[0]}">${t ? 'Choose a topic' : 'Go back'}</a></div>`}</div>`; }
+  const have = cardKeys(), stat = l => { let k = 0, c = 0; for (const w of l) if (known.has(w.key)) k++; else if (have.has(w.key)) c++; return [k, c, l.length]; };
+  const all = bandWords(String(li)), [k, c, n] = stat(all), [gd, gn] = Learn.count(lv), share = (k + c) / n, ok = Learn.passed()[lv];
+  const card = (v, pic, name) => { const [a, b, m] = stat(bandWords(v)), d = a + b; return m ? `<a href="#base=${v}"><div class="pic">${pic}</div><b>${name}${d === m ? ' <span class="tick" role="img" aria-label="done">✓</span>' : ''}</b><div class="meter two" role="img" aria-label="${d} of ${m} sorted"><span style="width:${a / m * 100}%"></span><span class="lrn" style="width:${b / m * 100}%"></span></div><span class="small soft">${d ? `${num(d)} of ${num(m)}` : `${num(m)} words`}</span></a>` : ''; };
+  return `<div class="in imp"><div>${head}</div>${ways('base')}${Learn.levels(lv, 'base')}
+  <section class="lvl"><div><h2>${lv}${ok ? ' <span class="tick" role="img" aria-label="passed">✓</span>' : ''}</h2><p class="soft">Words ${num(Base.BANDS[li][1] + 1)} to ${num(Base.BANDS[li][2])} by how common they are</p></div>
+  <div class="stack2"><div class="meter two" role="img" aria-label="${k} known, ${c} learning, of ${n}"><span style="width:${k / n * 100}%"></span><span class="lrn" style="width:${c / n * 100}%"></span></div><p><b>${num(k)}</b> known, <b>${num(c)}</b> in your cards, <span class="soft">${num(n - k - c)} to go</span></p><p><a href="#grammar=${lv}">Grammar: ${gd} of ${gn} lessons</a></p></div>
+  <div><a class="btn ${share >= .6 && !ok ? 'main' : ''}" href="#level=${lv}">${ok ? 'Take the check again' : lv === 'C2' ? 'Take the C2 check' : `Level up to ${Learn.CEFR[li + 1]}`}</a></div></section>
+  <div class="places">${card(String(li), drawn('blue', 'book', 'star', 'book'), 'Most common first')}${Base.TOPICS.map(t => card(li + t.id, drawn(t.colour, ...t.art), t.name)).join('')}</div>
+  <section class="stack"><h2>Search all 20,000 words</h2><input id="basefind" type="search" aria-label="Search the word base" placeholder="German or English" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(S.bq || '')}"><div id="baselist">${baseList()}</div></section>
+  <p class="small soft">Levels are an estimate from how common a word is, not an official list. Topics cover the words that clearly belong to one; “Most common first” has them all. Words from Wiktionary and open frequency lists, CC BY-SA. <a href="https://github.com/RamezCh/merkwuerdig/blob/main/js/base/README.md" target="_blank" rel="noopener">Sources</a>.</p></div>`;
 }
 function baseList() {
-  const q = S.bq || '', bv = S.bb || '', have = cardKeys(), only = bv && new Set(bandWords(bv)), pool = q.trim().length > 1 ? Base.search(q, only ? 20000 : 200).filter(w => !only || only.has(w)) : bv ? bandWords(bv) : null; if (!pool) return '';
+  const q = S.bq || '', have = cardKeys(); if (q.trim().length < 2) return ''; const pool = Base.search(q, 200);
   const show = pool.slice(0, S.bn || 40); needDefs(show, again('base'));
   const row = w => { const k = known.has(w.key), c = have.has(w.key); return `<li class="${w.article || w.pos}"><button type="button" class="sayit" data-a="saybook" data-v="${esc((w.article ? w.article + ' ' : '') + w.word)}"><span lang="de"><b>${w.article ? `<i>${w.article}</i> ` : ''}${esc(w.word)}</b>${w.plural ? ` <span class="soft small">die ${esc(w.plural)}</span>` : ''}</span><span class="soft">${glossH(w)}</span></button><span class="row tight">${c ? '<span class="soft small">In your cards</span>' : `<button type="button" class="small" data-a="baselearn" data-v="${w.i}">Learn</button><button type="button" class="small quiet" data-a="baseknow" data-v="${w.i}" aria-pressed="${k}">${k ? 'Known' : 'I know it'}</button>`}</span></li>`; };
   return show.length ? `<ul class="book">${show.map(row).join('')}</ul>${pool.length > show.length ? '<div class="row" style="margin-top:16px"><button type="button" data-a="basemore">Show more</button></div>' : ''}` : '<p class="soft">Nothing found here. The search under Find words also asks Wiktionary.</p>';
 }
 const listOnly = () => { const l = $('#baselist'); if (l) l.innerHTML = baseList(); };
-function sortBand(v) { const have = cardKeys(), later = S.later, l = bandWords(v).filter(w => (v[0] !== 'x' || inLevel(w, S.lv)) && !known.has(w.key) && !have.has(w.key) && !later.has(w.key)); S.flip = new Set(); S.sort = {v, left: l.length, list: l.slice(0, PAGE), name: bandName(v)}; render(); scrollTo(0, 0); }
+function sortBand(v) { const have = cardKeys(), l = bandWords(v).filter(w => !known.has(w.key) && !have.has(w.key) && !S.later.has(w.key)); S.flip = new Set(); S.sort = {v, left: l.length, list: l.slice(0, PAGE), name: bandName(v)}; render(); scrollTo(0, 0); }
 function sortNext() {
   const s = S.sort; if (!s) return;
-  if (s.test) { s.at += PAGE; if (s.at < s.list.length) { render(); return scrollTo(0, 0); }
-    let n = 0, upTo = 0, ok = true; const miss = s.list.filter(w => S.flip.has(w.i)); Base.BANDS.forEach(([, a, b]) => { const t = s.list.filter(w => w.i >= a && w.i < b), share = t.filter(w => !S.flip.has(w.i)).length / t.length; n += (b - a) * share; if (ok && share >= .9) upTo = b; else ok = false; });
-    S.testres = {n: Math.round(n / 100) * 100, upTo, miss: miss.map(w => w.key)}; S.sort = null; render(); return scrollTo(0, 0); }
   const no = s.list.filter(w => S.flip.has(w.i)), yes = s.list.filter(w => !S.flip.has(w.i)); yes.forEach(w => known.add(w.key)); saveKnown(); addBase(no); const v = s.v; sortBand(v);
   toast(`${yes.length} known${no.length ? `, ${no.length} added to your cards` : ''}.`, () => { yes.forEach(w => known.delete(w.key)); saveKnown(); const k = new Set(no.map(w => `${w.word}|${w.pos}|${w.key}`)); for (const c of cards.filter(c => k.has(c.id))) Store.del(c.id); cards = cards.filter(c => !k.has(c.id)); sortBand(v); });
 }
-Object.assign(S, {flip: new Set(), later: new Set(), lv: '', by: ''});
+Object.assign(S, {flip: new Set(), later: new Set(), by: ''});
 const baseAct = {
   flip: v => { const i = +v; S.flip.has(i) ? S.flip.delete(i) : S.flip.add(i); const y = scrollY; render(); scrollTo(0, y); const b = $(`[data-a=flip][data-v="${i}"]`); if (b) b.focus({preventScroll: true}); },
-  sortnext: sortNext, sortskip: () => { S.sort.list.forEach(w => S.later.add(w.key)); sortBand(S.sort.v); }, sortend: () => { S.sort = null; if (location.hash === '#base') { render(); scrollTo(0, 0); } },
-  basetest: () => { const l = Base.BANDS.flatMap(([, a, b]) => { const p = Base.all().slice(a, b); return mix(p).slice(0, PAGE); }); S.flip = new Set(); S.sort = {test: true, at: 0, list: l}; render(); scrollTo(0, 0); }, testoff: () => { S.testres = null; render(); },
-  markknown: () => { const have = cardKeys(), miss = new Set(S.testres.miss), l = Base.all().slice(0, S.testres.upTo).filter(w => !have.has(w.key) && !miss.has(w.key) && !known.has(w.key)); l.forEach(w => known.add(w.key)); saveKnown(); S.testres = null; render(); toast(`${num(l.length)} words marked as known.`, () => { l.forEach(w => known.delete(w.key)); saveKnown(); render(); }); },
-  baselearn: v => { const w = Base.all()[+v], y = scrollY; addBase([w]); render(); scrollTo(0, y); toast(`Added „${w.word}“.`); }, baseknow: v => { const w = Base.all()[+v], y = scrollY; known.has(w.key) ? known.delete(w.key) : known.add(w.key); saveKnown(); render(); scrollTo(0, y); },
+  sortnext: sortNext, sortskip: () => { S.sort.list.forEach(w => S.later.add(w.key)); sortBand(S.sort.v); }, baselearn: v => { const w = Base.all()[+v], y = scrollY; addBase([w]); render(); scrollTo(0, y); toast(`Added „${w.word}“.`); }, baseknow: v => { const w = Base.all()[+v], y = scrollY; known.has(w.key) ? known.delete(w.key) : known.add(w.key); saveKnown(); render(); scrollTo(0, y); },
   basemore: () => { S.bn = (S.bn || 40) + 60; const y = scrollY; render(); scrollTo(0, y); }, baseretry: () => { S.baseFail = false; render(); loadBase().then(render); }
 };
 const baseRow = w => `<li class="${w.article || w.pos}"><button type="button" class="sayit" data-a="saybook" data-v="${esc((w.article ? w.article + ' ' : '') + w.word)}"><span lang="de"><b>${w.article ? `<i>${w.article}</i> ` : ''}${esc(w.word)}</b></span> <span class="soft">${glossH(w)}</span></button><button type="button" class="small" data-a="homelearn" data-v="${w.i}">Add</button></li>`;
@@ -570,7 +565,7 @@ function reviewView() {
 }
 
 /* ---------- backup ---------- */
-const dump = () => JSON.stringify({app: 'germanlab', version: 2, days: days(), known: [...known].join('|'), ear: JSON.parse(mem('Ear') || '{}'), cards});
+const dump = () => JSON.stringify({app: 'germanlab', version: 2, days: days(), known: [...known].join('|'), ear: JSON.parse(mem('Ear') || '{}'), lessons: JSON.parse(mem('Lessons') || '{}'), levels: JSON.parse(mem('Levels') || '{}'), level: mem('Level') ? Importer.level() : '', cards});
 const stamp = () => `merkwuerdig-${new Date().toLocaleDateString('sv')}`;
 const saved = () => { mem('Backup', Date.now()); if (HUB() || S.view === 'settings') render(); };
 function backup() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([dump()], {type: 'application/json'})); a.download = stamp() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); toast(`Saved a backup of ${cards.length} cards to your downloads.`); saved(); }
@@ -593,6 +588,8 @@ async function restore(file) {
   }
   if (j.days && typeof j.days === 'object') { const d = days(); for (const k in j.days) if (/^\d+$/.test(k) && +j.days[k] > 0) d[k] = Math.max(d[k] || 0, +j.days[k]); mem('Days', JSON.stringify(d)); }
   const k0 = known.size; if (typeof j.known === 'string') { const have = cardKeys(); for (const k of j.known.split('|')) if (k && k.length < 80 && !have.has(k)) known.add(k); saveKnown(); } if (j.ear && typeof j.ear === 'object' && !mem('Ear')) mem('Ear', JSON.stringify(j.ear));
+  if (j.lessons && typeof j.lessons === 'object') { const d = Learn.done(); for (const l of LESSONS) if (+j.lessons[l.id] > 0) d[l.id] = Math.max(d[l.id] || 0, +j.lessons[l.id]); mem('Lessons', JSON.stringify(d)); }
+  if (j.levels && typeof j.levels === 'object') { const d = Learn.passed(); for (const l of Learn.CEFR) if (/^\d{4}-\d\d-\d\d$/.test(j.levels[l])) d[l] = d[l] || j.levels[l]; mem('Levels', JSON.stringify(d)); } if (!mem('Level') && Learn.CEFR.includes(j.level)) setLevel(j.level);
   cards.sort((a, b) => (b.added || 0) - (a.added || 0)); render(); toast(known.size > k0 ? `${n} new, ${u} brought up to date, ${num(known.size - k0)} more known words.` : n || u ? `${n} new, ${u} brought up to date.` : 'Nothing new in this file. You already have the latest.');
 }
 
@@ -621,15 +618,18 @@ const act = {
   install: async () => { const p = S.install; S.install = null; render(); if (p) p.prompt(); }, jump: v => { const e = $('#' + v); if (e) e.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); }, record, mine: () => playMine(), compare: () => hear(card(), 1, playMine), backup, restore: () => $('#restore').click(),
   extra: () => { startReview(true); render(); }, choose: v => answer(v), overrule, ear: () => hear(cards.find(c => c.id === R.ids[0]), 1), earslow: () => hear(cards.find(c => c.id === R.ids[0]), .6),
   revnext: nextCard, met, introhear: () => hear(R.intro, 1), giveup: () => answer('', true), tile: v => { R.order.push(+v); render(); const n = $('.pool button:not(:disabled)') || $('[data-a=order]'); if (n && document.activeElement === document.body) n.focus(); }, untile: v => { R.order.splice(+v, 1); render(); }, order: () => answer([R.q.first, ...R.order.map(i => R.q.tiles[i])].join(' ')),
-  mute: () => { mem('Mute', muted() ? '0' : '1'); if (muted()) { audio.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); } render(); }, goon: () => { startReview(false); render(); }, moreNew: () => { bonus += 5; startReview(false); render(); }, level: v => { Importer.level(v); mem('Level', 1); mem('Help', 1); S.help = false; location.hash = v === 'C1' ? '#base' : '#sets'; }, addset: addSet, addone: addOne, saybook: v => speak(v.replace(/ …|…/g, ''), .95), send, revhear: () => hear(R.last, 1),
+  mute: () => { mem('Mute', muted() ? '0' : '1'); if (muted()) { audio.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); } render(); }, goon: () => { startReview(false); render(); }, moreNew: () => { bonus += 5; startReview(false); render(); }, level: v => { setLevel(v); if (S.view === 'settings') return render(); location.hash = '#base'; }, addset: addSet, addone: addOne, saybook: v => speak(v.replace(/ …|…/g, ''), .95), send, revhear: () => hear(R.last, 1),
   key: v => { const i = $('#ans'); i.setRangeText(v, i.selectionStart, i.selectionEnd, 'end'); i.focus(); }
 };
-Object.assign(act, Bench.act, Importer.act, Trainer.act, baseAct, {explain: v => { mem('Explain', v); render(); }, homelearn: v => { const w = Base.all()[+v]; addBase([w]); toast(`Added „${w.word}“.`); render(); const i = $('#find'); if (i) { i.focus(); hint(); } }}, {checked: () => { const c = card(); delete c.ai; c.examples = (c.examples || []).map(exText); save(c); render(); toast('Marked as checked.'); }});
+Object.assign(act, Bench.act, Importer.act, Trainer.act, Learn.act, baseAct, {explain: v => { mem('Explain', v); render(); }, homelearn: v => { const w = Base.all()[+v]; addBase([w]); toast(`Added „${w.word}“.`); render(); const i = $('#find'); if (i) { i.focus(); hint(); } }}, {checked: () => { const c = card(); delete c.ai; c.examples = (c.examples || []).map(exText); save(c); render(); toast('Marked as checked.'); }});
 Importer.start({cards: () => cards, today, toast, words, build, lookup: Wikt.lookup, phrase: newPhrase, many: addMany, dueToday: () => 0, add: async c => { cards.unshift(c); await save(c); }, redraw: () => S.view === 'import' && render()});
 Trainer.start(() => S.view === 'sounds' && render(), {toast, speak: w => speak(w, .9)});
+Learn.start({mem, level: Importer.level, setLevel, NAMES: Object.fromEntries(LEVELS), drawn, crumb, trans, glossH, explain, scene: s => Compose.svg(s, ''), redraw: () => S.view === 'learn' && render(), count: countDay,
+  german: w => explain() === 'en' ? '' : w.phrase ? w.plain : without(w, deOf(w)), fetchDefs: l => new Promise(ok => { needDefs(l, ok); setTimeout(() => l.every(w => defs.has(keyOf(w))) && ok(), 80); }),
+  addWords: l => addBase(l), addPhrases: l => addBook(l, -1), skipTo: (lv, miss) => { const have = cardKeys(), not = new Set(miss.map(w => w.key)), l = Base.all().slice(0, Base.BANDS[Learn.CEFR.indexOf(lv)][1]).filter(w => !have.has(w.key) && !not.has(w.key) && !known.has(w.key)); l.forEach(w => known.add(w.key)); saveKnown(); toast(`${num(l.length)} words marked as known.`, () => { l.forEach(w => known.delete(w.key)); saveKnown(); render(); }); }});
 Bench.start(() => S.view === 'lab' && render(), {lookup: Wikt.lookup, offline: () => toast(offline), find: v => act.family(v)});
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && act[b.dataset.a]) act[b.dataset.a](b.dataset.v, b); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closePeek(); if (S.view === 'sounds' && !e.ctrlKey && !e.metaKey && !e.altKey) Trainer.keys(e); if (S.view === 'review' && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { const b = $(`.opts [data-n="${e.key}"]:not(:disabled)`); if (b) b.click(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePeek(); if (S.view === 'sounds' && !e.ctrlKey && !e.metaKey && !e.altKey) Trainer.keys(e); if (/^(review|learn)$/.test(S.view) && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { const b = $(`.opts [data-n="${e.key}"]:not(:disabled)`); if (b) b.click(); } });
 document.addEventListener('input', e => {
   const k = e.target.dataset.k, c = card(); if (e.target.id === 'basefind') { S.bq = e.target.value; S.bn = 40; clearTimeout(S.bt); S.bt = setTimeout(() => { if (S.view !== 'base') return; listOnly(); }, 140); return; } if (e.target.id === 'find') { S.q = e.target.value; if (S.found || S.asphrase) { S.found = S.asphrase = null; document.querySelectorAll('.pickword').forEach(x => x.remove()); } filterDeck(); hint(); } const rk = e.target.dataset.r; if (rk) { const x = R && (R.intro || R.last); if (x) { x[rk] = e.target.value; x.touched = true; saveSoon(x); } return; } if (!k || !c) return;
   if (k === 'ex' || k === 'plain') c.idioms[S.idi][k] = e.target.value; else if (k === 'plain0') c.means = [e.target.value]; else if (k === 'en0') c.en = [e.target.value]; else c[k] = e.target.value;
@@ -641,7 +641,7 @@ document.addEventListener('submit', e => {
   if (f === 'photos') { S.pick.q = $('#photos').value; findPics({search: S.pick.q}); }
   if (f === 'link') { const u = $('#link').value.trim(), c = card(); if (!web(u)) return toast('Paste the full link, starting with https://'); (c.links = c.links || []).push(u); save(c); render(); }
 });
-document.addEventListener('change', e => { if (e.target.id === 'baseband') { S.bb = e.target.value; S.bn = 40; const y = scrollY; render(); scrollTo(0, y); return; } if (e.target.id === 'sortlevel') { S.lv = e.target.value; sortBand(S.sort.v); return; } if (e.target.id === 'setlevel') { Importer.level(e.target.value); mem('Level', 1); render(); return; } if (e.target.id === 'newcards') { mem('New', e.target.value); render(); } });
+document.addEventListener('change', e => { if (e.target.id === 'newcards') { mem('New', e.target.value); render(); } });
 $('#file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f || !S.pick) return; try { const src = await shrink(f), c = card(); slotSet(c, S.pick.slot, {src}); S.pick = null; save(c); render(); } catch (x) { toast('This picture could not be read. Try a JPG or PNG.'); } };
 $('#subs').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) Importer.readFile(f); };
 $('#restore').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); };
@@ -649,8 +649,8 @@ $('#restore').onchange = e => { const f = e.target.files[0]; e.target.value = ''
 const R0 = () => S.view === 'review';
 function render() {
   const f = document.activeElement, key = f && f.dataset && f.dataset.a ? `[data-a="${f.dataset.a}"][data-v="${CSS.escape(f.dataset.v || '')}"]` : f && f.id ? '#' + f.id : '';
-  app.innerHTML = S.view === 'word' && card() ? wordView(card()) : S.view === 'lab' ? Bench.view() : S.view === 'sounds' ? Trainer.view() : S.view === 'base' ? baseView() : S.view === 'sets' ? setsView() : S.view === 'import' ? Importer.view() : S.view === 'review' ? reviewView() : S.view === 'find' ? findView() : S.view === 'practise' ? practiseView() : S.view === 'words' ? wordsView() : S.view === 'settings' ? settingsView() : todayView();
-  const tab = {word: 'words', sets: 'find', base: 'find', import: 'find', review: 'practise', sounds: 'practise', lab: 'practise'}[S.view] || S.view;
+  app.innerHTML = S.view === 'word' && card() ? wordView(card()) : S.view === 'learn' ? Learn.view() : S.view === 'lab' ? Bench.view() : S.view === 'sounds' ? Trainer.view() : S.view === 'base' ? baseView() : S.view === 'sets' ? setsView() : S.view === 'import' ? Importer.view() : S.view === 'review' ? reviewView() : S.view === 'find' ? findView() : S.view === 'practise' ? practiseView() : S.view === 'words' ? wordsView() : S.view === 'settings' ? settingsView() : todayView();
+  const tab = {word: 'words', sets: 'find', base: 'find', import: 'find', review: 'practise', sounds: 'practise', lab: 'practise', learn: S.tab}[S.view] || S.view;
   document.querySelectorAll('nav a, .gear').forEach(a => a.getAttribute('href') === '#' + tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   const h1 = app.querySelector('h1'); document.title = (h1 && S.view !== 'today' && !R0() ? h1.textContent.trim().replace(/\s+/g, ' ') + ' | ' : '') + 'Merkwürdig';
   $('#due').textContent = todo().length || '';
@@ -662,12 +662,14 @@ function route() {
   const h = decodeURIComponent(location.hash.slice(1)); clearInterval(playing); S.pick = null; S.sure = false; S.gram = S.exbad = null; pose = null; dropMine();
   if (h.startsWith('word=')) { const id = h.slice(5); if (!cards.some(c => c.id === id)) { location.replace('#words'); return; } Object.assign(S, {view: 'word', id, snd: 0, idi: 0, more: false}); }
   else if (h === 'sounds' || h.startsWith('sounds=')) { S.view = 'sounds'; Trainer.open(h.slice(7)); }
-  else if (h === 'base' || h.startsWith('base=')) { const v = h.slice(5), sort = isBand(v); Object.assign(S, {view: 'base', sort: null, lv: '', by: v === 'topic' || v[0] === 'x' ? 'topic' : ''}); loadBase().then(ok => { if (decodeURIComponent(location.hash.slice(1)) !== h || S.view !== 'base') return; if (ok && sort) sortBand(v); else render(); }); if (Base.all() && sort) return; }
+  else if (/^(grammar|idioms|level)(=|$)/.test(h) && Learn.ok(...h.split('='))) { const [k, id = ''] = h.split('='); if (k === 'level' && id !== 'find' && !Learn.CEFR.includes(id)) { location.replace('#level=find'); return; } S.view = 'learn'; S.tab = k === 'level' ? 'find' : 'practise'; Learn.open(k, id); if (k === 'level') loadBase().then(() => S.view === 'learn' && render()); }
+  else if (h === 'base' || h.startsWith('base=')) { const v = h.slice(5), sort = isBand(v); Object.assign(S, {view: 'base', sort: null, by: v}); loadBase().then(ok => { if (decodeURIComponent(location.hash.slice(1)) !== h || S.view !== 'base') return; if (ok && sort) sortBand(v); else render(); }); if (Base.all() && sort) return; }
   else if (h.startsWith('sets=') && bookList(h.slice(5))) { S.view = 'sets'; S.book = h.slice(5); }
   else { S.book = ''; S.view = ['lab', 'review', 'import', 'sets', 'find', 'practise', 'words', 'settings'].includes(h) ? h : 'today'; if (h && h !== 'today') S.help = false; if (h === 'review') R = null; if (h === 'sets' && !Base.all()) loadBase().then(() => S.view === 'sets' && !S.book && render()); }
   render(); scrollTo(0, 0); if (S.view === 'word') leadPic(card());
 }
-addEventListener('hashchange', route);
+// A message belongs to the page it appeared on
+addEventListener('hashchange', () => { if (Date.now() - toastAt > 700) $('#toast').classList.remove('on'); route(); });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.install = e; if (S.view === 'settings' && document.activeElement.id !== 'find') render(); });
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 (async () => {

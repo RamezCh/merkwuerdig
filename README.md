@@ -16,14 +16,17 @@ The online version can be installed as an app on a phone or computer and then op
 The app has four places:
 
 - **Today:** your review and a search box.
-- **Find words:** by level, by topic, by place, or from your own text.
-- **Practise:** review, listening challenge, pronunciation, word lab.
+- **Find words:** by level and topic, by place, or from your own text.
+- **Practise:** review, grammar, idioms, listening challenge, pronunciation, word lab.
 - **My words:** all your cards.
 
 In detail:
 
 - **Look up a word:** type a German or English word and the card fills itself: article, forms, IPA, a human recording, meanings, examples, idioms and, where there is one, a photo. Blue is *der*, red is *die*, green is *das*.
-- **20,000 words:** the 20,000 most common German words with article, plural, meaning and sound, plus 247 words for living in Germany, Austria and Switzerland. Choose by level (A1 to C2) or by one of 22 topics such as food, work or animals, and narrow a topic to one level. A three-minute test estimates how many you know. Then sort twenty at a time: tap the ones you don’t know, and only those become cards.
+- **20,000 words:** the 20,000 most common German words with article, plural, meaning and sound, plus 247 words for living in Germany, Austria and Switzerland. Pick a level from A1 to C2, then tap the picture of a topic such as food, work or animals. Then sort twenty at a time: tap the ones you don’t know, and only those become cards.
+- **Levels:** choose A1 to C2 yourself or let a short test find your level. When you have learned enough, twelve words and eight grammar questions decide whether you level up. This is not an official exam.
+- **Grammar:** 36 short lessons from A1 to C2, from der/die/das to irony. Each shows the idea with coloured blocks, says how it should feel, and ends with six questions that explain every answer. Lessons you have done come back in the mixed practice. They were written for this app and have not been checked by a teacher.
+- **Idioms:** guess a Redewendung from a picture of its words, then see what people mean.
 - **Explained in English, German or both:** choose on your first visit or in Settings. German meanings come from the German Wiktionary, read live, or from a plain German sentence. English fills in where there is none.
 - **Pronunciation:** every German sound on its own, with a recording, the mouth from the side and the front, and tips. Record yourself and the app measures the sound: for vowels it shows where your tongue and lips probably were and what to change, for hissing sounds how dark or sharp they are and whether your voice was on. 165 word pairs that differ in one sound (Kirche and Kirsche) train your ear and your mouth.
 - **By place:** a phrasebook you can learn from. Twelve places (getting by, small talk, supermarket, out and about, offices and your flat, presentations, university and school, work, tech, doctor, working in medicine, gym), each with words, ready-made sentences and Redewendungen. Tap a line to hear it, add it to learn it. The search box finds these sentences too, in German or English. Eight sets of first words are there for beginners.
@@ -79,7 +82,7 @@ This covers the app itself: its code, drawings and exercises. Dictionary text fr
 
 ## Files
 
-`js/wiktionary.js` reads entries, `js/mouth.js` holds the sounds and drawings, `js/lab.js` the word lab's content, `js/scenes.js` its drawings, `js/bench.js` how it behaves, `js/phrases.js` the starter phrases, `js/sets.js` the first words, `js/situations.js` the situations and `js/situation-scenes.js` their pictures, `js/import.js` the importer, `js/compose.js` drawings from descriptions, `js/store.js` saves cards, `js/app.js` is the interface. Plain scripts, no build step.
+`js/wiktionary.js` reads entries, `js/mouth.js` holds the sounds and drawings, `js/lab.js` the word lab's content, `js/scenes.js` its drawings, `js/bench.js` how it behaves, `js/phrases.js` the starter phrases, `js/sets.js` the first words, `js/lessons.js` the grammar lessons (the format is explained at the top), `js/learn.js` lessons, idioms and level checks, `js/situations.js` the situations and `js/situation-scenes.js` their pictures, `js/import.js` the importer, `js/compose.js` drawings from descriptions, `js/store.js` saves cards, `js/app.js` is the interface. Plain scripts, no build step.
 
 ## How the sound measurement works
 
