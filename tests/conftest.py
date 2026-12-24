@@ -2,6 +2,7 @@
 import functools
 import http.server
 import json
+import os
 import re
 import threading
 import urllib.parse as url
@@ -115,3 +116,11 @@ def answer(page, right=True):
         k = next(n for n, t in enumerate(texts) if t in want['right'])
         opts.nth(k if right else (k + 1) % len(texts)).click()
     page.click('[data-a=qnext]')
+
+
+def pytest_terminal_summary(terminalreporter):
+    """On GitHub, shows every failed test on the page of the run."""
+    if os.environ.get('GITHUB_ACTIONS'):
+        for r in terminalreporter.stats.get('failed', []) + terminalreporter.stats.get('error', []):
+            text = str(r.longrepr)[-1500:].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+            terminalreporter.write_line(f'::error title={r.nodeid.replace("::", " ")}::{text}')
