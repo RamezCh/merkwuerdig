@@ -5,6 +5,8 @@
 // Averages for Standard German, women then men, F1/F2 in Hz: Pätzold & Simpson 1997
 const REF = {'iː': [329,2316,290,1986], 'ɪ': [391,2136,343,1803], 'yː': [342,1667,310,1505], 'ʏ': [406,1612,374,1431], 'eː': [431,2241,372,1879], 'ɛ': [592,1944,498,1639], 'øː': [434,1646,375,1458], 'œ': [509,1767,437,1504],
   'aː': [779,1347,639,1225], 'a': [751,1460,608,1309], 'oː': [438,953,380,907], 'ɔ': [573,1174,506,1060], 'uː': [350,1048,309,961], 'ʊ': [450,1184,382,1058], 'ɐ': [590,1608,503,1372], 'ə': [420,1746,370,1521]};
+// The single-sound recordings in the app, measured with this same code (one man, F1/F2 in Hz). Copying them counts as right too.
+const REC = {'iː': [244,2534], 'ɪ': [363,2086], 'eː': [324,2495], 'ɛ': [567,1921], 'aː': [666,1127], 'a': [666,1127], 'yː': [233,2009], 'ʏ': [366,1584], 'øː': [314,1486], 'œ': [558,1465], 'uː': [288,696], 'ʊ': [412,993], 'oː': [360,555], 'ɔ': [585,839]};
 const med = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 // Linear resampling after a simple low-pass is enough for the vowel range
 function resample(x, sr, to) {
@@ -38,9 +40,21 @@ function core(x, sr) {
   for (let i = 0; i <= e.length; i++) { if (i < e.length && e[i] >= lim) { if (from < 0) from = i; gap = 0; } else if (from >= 0 && (++gap > 4 || i === e.length)) { const to = i - gap + 1; if (to - from > best[1] - best[0]) best = [from, to]; from = -1; gap = 0; } }
   return best[1] - best[0] < 5 ? null : [best[0] * h, best[1] * h, (best[1] - best[0]) * .01, top];
 }
+// The hissing part of a recording: people (and the reference recordings) often add a vowel, as in "scha" or "ascha".
+// Sounds without voice: the longest stretch with air but no pitch. Sounds with voice: the stretch with the most high energy.
+function hissPart(x, sr, voiced) {
+  const h = Math.floor(sr * .01), w = Math.floor(sr * .034), E = [], P = [], H = [], y = resample(x, sr, 8000), k = Math.min(sr, 8000) / sr;
+  for (let i = 0; i + w <= x.length; i += h) { let s = 0, d = 0; for (let j = i + 1; j < i + w; j++) { s += x[j] * x[j]; const q = x[j] - x[j - 1]; d += q * q; } E.push(Math.sqrt(s / w)); H.push(d / (s || 1e-12)); P.push(pitch(y.subarray(Math.floor(i * k), Math.floor((i + w) * k)), Math.min(sr, 8000))); }
+  if (!E.length) return null; const top = Math.max(...E); if (top < .004) return null; const srt = [...E].sort((a, b) => a - b), floor = srt[Math.floor(srt.length * .08)], lim = Math.max(top * .025, floor * 2.2); let ok;
+  if (voiced) { const l = H.filter((v, i) => E[i] > Math.max(top * .1, lim)).sort((a, b) => a - b); if (l.length < 8) return null; const hi = l[Math.floor(l.length * .92)], lo = l[Math.floor(l.length * .3)]; if (hi < lo * 2.2) return null; ok = i => E[i] > lim && H[i] > Math.sqrt(hi * lo); }
+  else ok = i => E[i] > lim && !P[i];
+  let best = [0, 0], from = -1, gap = 0; for (let i = 0; i <= E.length; i++) { if (i < E.length && ok(i)) { if (from < 0) from = i; gap = 0; } else if (from >= 0 && (++gap > 2 || i === E.length)) { const to = i - gap + 1; if (to - from > best[1] - best[0]) best = [from, to]; from = -1; gap = 0; } }
+  const n = best[1] - best[0]; if (n < 5) return null; let e = 0; for (let i = best[0]; i < best[1]; i++) e = Math.max(e, E[i]); return [best[0] * h, Math.min(x.length, best[1] * h + (n < 12 ? Math.floor(w * .5) : 0)), n * .01, e];
+}
 const BANDS = 40, F0 = 300, F1 = 10000, bandAt = i => F0 * Math.pow(F1 / F0, (i + .5) / BANDS);
-function analyse(x, sr) {
-  const c = core(x, sr); if (!c) return null; const cut = (c[1] - c[0]) * .18, a = Math.floor(c[0] + cut), b = Math.floor(c[1] - cut), out = {len: c[2], level: c[3]};
+// want: nothing for a vowel, 'air' for a hiss without voice, 'hum' for a hiss with voice
+function analyse(x, sr, want) {
+  const c = want && hissPart(x, sr, want === 'hum') || core(x, sr); if (!c) return null; const cut = (c[1] - c[0]) * .18, a = Math.floor(c[0] + cut), b = Math.max(a + Math.floor(sr * .04), Math.floor(c[1] - cut)), out = {len: c[2], level: c[3]};
   const y = resample(x.slice(a, b), sr, 11025), rate = sr <= 11025 ? sr : 11025, n = Math.floor(rate * .032), f0 = []; let frames = 0;
   for (let i = 0; i + n <= y.length; i += Math.floor(rate * .016)) { frames++; const p = pitch(y.subarray(i, i + n), rate); if (p) f0.push(p); }
   out.voiced = frames ? f0.length / frames : 0; out.f0 = med(f0);
@@ -62,12 +76,22 @@ function space(cal) {
   const co = d => { const v = K.map(k => L(cal[k][d])); return [0, 1, 2].map(r => P[r * 3] * v[0] + P[r * 3 + 1] * v[1] + P[r * 3 + 2] * v[2]); }, x = co(0), y = co(1), o = {};
   for (const k in t) { const p = [L(t[k][0]), L(t[k][1]), 1]; o[k] = [x, y].map(c => Math.exp(c[0] * p[0] + c[1] * p[1] + c[2])); } return o;
 }
+// The same for the recordings: their corners go onto yours, or onto an average voice of your pitch
+function recSpace(cal, high) {
+  if (!cal) { const o = {}; for (const k in REC) o[k] = high ? REC[k].map((v, i) => v * [1.12, 1.17][i]) : REC[k]; return o; }
+  const K = ['iː', 'aː', 'uː'], P = inv(K.flatMap(k => [L(REC[k][0]), L(REC[k][1]), 1])), co = d => { const v = K.map(k => L(cal[k][d])); return [0, 1, 2].map(r => P[r * 3] * v[0] + P[r * 3 + 1] * v[1] + P[r * 3 + 2] * v[2]); }, c = [co(0), co(1)], o = {};
+  for (const k in REC) o[k] = c.map(q => Math.exp(q[0] * L(REC[k][0]) + q[1] * L(REC[k][1]) + q[2])); return o;
+}
 const okCal = c => c['iː'][1] > c['uː'][1] * 1.35 && c['aː'][0] > c['iː'][0] * 1.3 && c['aː'][0] > c['uː'][0] * 1.2;
 const dist = (a, b) => Math.hypot(L(a[0] / b[0]) * 1.15, L(a[1] / b[1]) * 1.25);
 // How a vowel compares with its target. near: the German vowels closest to what was said.
 function vowel(m, key, cal) {
-  const own = space(cal), t = own || table(m.f0 > 165), me = [m.F1, m.F2], near = Object.keys(t).filter(k => k !== 'ə' && k !== 'ɐ' || k === key).map(k => [k, dist(me, t[k])]).sort((a, b) => a[1] - b[1]), d = dist(me, t[key]);
-  return {map: t, me, d, near, open: L(me[0] / t[key][0]), front: L(me[1] / t[key][1]), own: !!own, grade: d < (own ? .17 : .22) ? 2 : d < (own ? .32 : .4) ? 1 : 0};
+  const own = space(cal), avg = own || table(m.f0 > 165), rec = recSpace(own && cal, m.f0 > 165), me = [m.F1, m.F2], away = k => { const a = dist(me, avg[k]), b = rec[k] ? dist(me, rec[k]) : 9; return a <= b ? [a, avg[k]] : [b, rec[k]]; };
+  const near = Object.keys(avg).filter(k => k !== 'ə' && k !== 'ɐ' || k === key).map(k => [k, away(k)[0]]).sort((a, b) => a[1] - b[1]), [d, t] = away(key), map = {...avg, [key]: t};
+  let grade = d < (own ? .15 : .22) ? 2 : d < (own ? .3 : .4) ? 1 : 0; const other = near[0]; if (other[0] !== key && SAME[key] !== other[0]) { if (d > (own ? .12 : .2) && other[1] < d * .45) grade = 0; else if (d > (own ? .1 : .18)) grade = Math.min(grade, 1); }
+  return {map, me, d, near, open: L(me[0] / t[0]), front: L(me[1] / t[1]), own: !!own, grade};
 }
-window.Voice = {analyse, vowel, space, okCal, bandAt, BANDS, REF, table};
+// Pairs that differ mainly in length, which a held sound cannot show
+const SAME = {'aː': 'a', 'a': 'aː'};
+window.Voice = {analyse, REC, vowel, space, okCal, bandAt, BANDS, REF, table};
 })();

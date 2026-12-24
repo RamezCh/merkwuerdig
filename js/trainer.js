@@ -14,16 +14,16 @@ const play = src => new Promise(done => { audio.onended = audio.onerror = e => {
 const playSeq = async l => { for (const s of l) { await play(s); await new Promise(f => setTimeout(f, 220)); } };
 const word = w => { if (!PAIRWORDS[w]) return; const [, , , h] = PAIRWORDS[w]; return play(link(h)); };
 let ctx; const decode = async buf => { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); const b = await ctx.decodeAudioData(buf), a = new Float32Array(b.length); for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < a.length; i++) a[i] += d[i] / b.numberOfChannels; } return [a, b.sampleRate]; };
-const refs = {}; const refOf = k => refs[k] || (refs[k] = fetch(link(SOUNDFILES[k])).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(decode).then(([x, sr]) => Voice.analyse(x, sr)).catch(() => { delete refs[k]; return null; }));
+const wants = k => HISS.includes(k) || k === 'h' ? Mouth.all[k].voice ? 'hum' : 'air' : undefined, refs = {}; const refOf = k => refs[k] || (refs[k] = fetch(link(SOUNDFILES[k])).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(decode).then(([x, sr]) => Voice.analyse(x, sr, wants(k))).catch(() => { delete refs[k]; return null; }));
 // Records for a fixed time, so one tap is enough. Kept in memory only.
 let busy = null;
-async function record(ms) {
+async function record(ms, want) {
   if (busy) return null; let st; if (!window.MediaRecorder || !navigator.mediaDevices) { api.toast('This browser cannot record.'); return null; }
   try { st = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}}); } catch (e) { api.toast('No microphone access. Allow it in your browser to record yourself.'); return null; }
   audio.pause(); const m = busy = new MediaRecorder(st), parts = []; m.ondataavailable = e => parts.push(e.data); const end = new Promise(f => { m.onstop = f; }); await new Promise(f => setTimeout(f, 120)); if (m.state === 'inactive') m.start(); T.live = true; T.ms = ms; redraw();
   setTimeout(() => m.state === 'recording' && m.stop(), ms); await end; st.getTracks().forEach(t => t.stop()); busy = null; T.live = false; if (m.cancel) return null;
   const blob = new Blob(parts, {type: m.mimeType}); if (T.mine) URL.revokeObjectURL(T.mine); T.mine = URL.createObjectURL(blob);
-  try { const [x, sr] = await decode(await blob.arrayBuffer()); return Voice.analyse(x, sr) || {quiet: true}; } catch (e) { return {quiet: true}; }
+  try { const [x, sr] = await decode(await blob.arrayBuffer()); return Voice.analyse(x, sr, want) || {quiet: true}; } catch (e) { return {quiet: true}; }
 }
 /* ---------- judging ---------- */
 const FRONT = /^(iː|ɪ|eː|ɛ)$/, FROUND = /^(yː|ʏ|øː|œ)$/, BROUND = /^(uː|ʊ|oː|ɔ)$/;
@@ -78,13 +78,13 @@ const recBtn = (a, t, ms) => T.live ? `<button type="button" class="live" disabl
 function result(k) {
   const r = T.res; if (!r || r.k !== k) return ''; const col = ['no', 'mid', 'yes'][r.grade];
   return `<section class="stack result" aria-live="polite"><h2 class="${r.ear || r.none ? '' : col}">${esc(r.head)}</h2>${r.tips.map(t => `<p>${esc(t)}</p>`).join('')}<div class="row"><button type="button" data-a="minep">Hear me</button><button type="button" data-a="cmp" data-v="${k}">Hear both</button></div>
-  ${r.v ? `<div class="twoup"><div><h3>Your sound on the vowel map</h3>${map(k, r.v)}<p class="small soft">The ring is the target, the dot is you.${r.v.own ? '' : ' Set up your voice for a more accurate map.'}</p></div><div><h3>Your mouth, estimated from the sound</h3>${mouths(r.pose, null, 'Worked out from your recording, not seen. Compare it with the target above.')}</div></div>` : r.ref || HISS.includes(k) ? `<div class="twoup"><div><h3>Where the sound sits</h3>${spec(r.m, r.ref)}<p class="small soft"><span class="key mee"></span>You ${r.ref ? '<span class="key ref"></span>Recording' : ''}. Similar hills in the same place mean a similar sound. Your microphone also plays a part.</p></div></div>` : ''}</section>`;
+  ${r.v ? `<div class="twoup"><div><h3>Your sound on the vowel map</h3>${map(k, r.v)}<p class="small soft">The ring is the target, the dot is you.${r.v.own ? '' : ' This is a rough guess until you set up your voice.'}</p></div><div><h3>Your mouth, estimated from the sound</h3>${mouths(r.pose, null, 'Worked out from your recording, not seen. Compare it with the target above.')}</div></div>` : r.ref || HISS.includes(k) ? `<div class="twoup"><div><h3>Where the sound sits</h3>${spec(r.m, r.ref)}<p class="small soft"><span class="key mee"></span>You ${r.ref ? '<span class="key ref"></span>Recording' : ''}. Similar hills in the same place mean a similar sound. Your microphone also plays a part.</p></div></div>` : ''}</section>`;
 }
 function soundPage(k) {
   const p = Mouth.all[k], [name, ex] = NAME[k], rel = PAIRS.filter(q => [q[1], q[2]].includes(k));
   return `<div class="in imp"><div><a class="soft" href="#sounds">All sounds</a><h1><span class="ipa">${k}</span> <span class="soft">${name}</span></h1><p>As in <b lang="de">${ex}</b></p></div>
-  <div class="row">${recBtn('sayit', T.res && T.res.k === k ? 'Record again' : 'Record yourself', 1800)}<button type="button" data-a="refplay" data-v="${k}">Hear the sound</button><button type="button" data-a="exword" data-v="${ex}">Hear „${ex}“</button></div>
-  ${VOW.includes(k) && !mem('Voice') || T.cal ? calView() : ''}${result(k)}
+  <div class="row">${T.cal ? '' : recBtn('sayit', T.res && T.res.k === k ? 'Record again' : 'Record yourself', 1800)}<button type="button" data-a="refplay" data-v="${k}">Hear the sound</button><button type="button" data-a="exword" data-v="${ex}">Hear „${ex}“</button></div>
+  ${T.cal ? calView() : VOW.includes(k) && !mem('Voice') ? `<div class="note est"><p><b>Set up your voice first.</b> Three vowels, ten seconds. Without it, the result for vowels is only a rough guess.</p><button type="button" class="main" data-a="calstart">Set up my voice</button></div>` : ''}${result(k)}
   <section class="stack"><h2>How to make it</h2><div class="twoup"><div>${mouths(p.pose, p.at, 'Target, from the side and from the front')}</div><div class="stack"><p style="font-size:19px">${esc(p.tip)}</p>${facts(p)}${STOP.includes(k) ? '<p class="small soft">This sound is too short to measure well, so compare it by ear.</p>' : ''}</div></div></section>
   ${rel.length ? `<section class="stack"><h2>Don’t mix it up</h2><div class="contrasts">${rel.map(q => `<a href="#sounds=~${encodeURIComponent(q[0])}"><b>${q[3]}</b><span class="soft" lang="de">${q[5][0].join(' · ')}</span></a>`).join('')}</div></section>` : ''}
   <p class="small soft"><a href="${page(SOUNDFILES[k])}" target="_blank" rel="noopener">Source and licence of this recording</a></p></div>`;
@@ -111,7 +111,7 @@ const view = () => { if (T.game) return gameView(); const v = T.at || ''; return
 const act = {
   refplay: k => play(link(SOUNDFILES[k])), exword: w => PAIRWORDS[w] ? word(w) : api.speak(w), pword: word, minep: () => T.mine && play(T.mine),
   cmp: k => playSeq([link(SOUNDFILES[k]), T.mine]), cmpword: w => playSeq([link(PAIRWORDS[w][3]), T.mine]), both: v => playSeq(v.split('/').map(w => link(PAIRWORDS[w][3]))),
-  sayit: async () => { const k = T.at, m = await record(1800); if (T.at !== k) return; T.res = m ? await judge(k, m) : null; redraw(); const e = $('.result h2'); if (e && m) e.scrollIntoView({block: 'center', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); },
+  sayit: async () => { const k = T.at, m = await record(1800, wants(k)); if (T.at !== k) return; T.res = m ? await judge(k, m) : null; redraw(); const e = $('.result h2'); if (e && m) e.scrollIntoView({block: 'center', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); },
   sayword: async w => { T.on = w; T.got = null; const m = await record(1900); T.on = ''; T.said = m ? {w} : null; redraw(); if (m) playSeq([link(PAIRWORDS[w][3]), T.mine]); },
   srword: v => { if (T.sr) return; const [w, id] = v.split('/'), r = new SR(); r.lang = 'de-DE'; r.maxAlternatives = 5; T.sr = w; T.got = null; audio.pause(); redraw(); const p = pairOf(id)[5].find(p => p.includes(w)), o = p.find(x => x !== w), done = (t, ok) => { if (T.sr !== w) return; T.sr = ''; T.got = {w, t, ok}; redraw(); };
     r.onresult = e => { const l = [...e.results[0]].map(a => a.transcript.trim().toLowerCase()), iw = l.findIndex(t => t.split(' ').pop() === w.toLowerCase()), io = l.findIndex(t => t.split(' ').pop() === o.toLowerCase()); done(iw >= 0 && (io < 0 || iw < io) ? `Yes, it understood „${w}“.` : io >= 0 ? `It understood „${o}“.` : `It understood „${l[0]}“. Single short words are hard for it, so try again.`, iw >= 0 && (io < 0 || iw < io)); }; r.onerror = e => done(e.error === 'not-allowed' ? 'No microphone access.' : 'It did not catch that. Try again.'); r.onend = () => done('It did not catch that. Try again.'); r.start(); },
