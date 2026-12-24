@@ -21,6 +21,7 @@ def test_first_visit(open_app):
 @pytest.mark.parametrize('german', [False, True])
 def test_every_page_fits_a_phone(open_app, german):
     g = open_app('#home', phone=True, german=german)
+    g.add_style_tag(content='* { font-family: Verdana, "DejaVu Sans", sans-serif !important }')  # wider than our own font, as when that one cannot load
     for p in PAGES:
         visit(g, '#' + p)
         assert g.inner_text('#app h1').strip(), p

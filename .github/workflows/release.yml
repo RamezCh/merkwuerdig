@@ -35,7 +35,7 @@ jobs:
           v="v$(sed -n "s/^self.VERSION = '\(.*\)';/\1/p" js/version.js)"
           if gh release view "$v" >/dev/null 2>&1; then echo "$v is already released"; exit 0; fi
           git archive --format=zip --prefix=merkwuerdig/ -o merkwuerdig.zip HEAD
-          node -e "global.self = global; require('./js/version.js'); console.log(CHANGES[0].en.map(x => '- ' + x).join('\n') + '\n\nUnpack the ZIP and open index.html in Chrome or Edge.')" > notes.md
+          node -e "global.self = global; require('./js/version.js'); console.log(CHANGES.map(c => '**' + c.v + '**\n' + c.en.map(x => '- ' + x).join('\n')).join('\n\n') + '\n\nUnpack the ZIP and open index.html in Chrome or Edge.')" > notes.md
           gh release create "$v" merkwuerdig.zip --target "$GITHUB_SHA" --title "Merkwürdig $v" --notes-file notes.md
 
   # Only when Settings > Pages > Source is "GitHub Actions". With "Deploy from a branch" GitHub publishes by itself, without waiting for the tests.

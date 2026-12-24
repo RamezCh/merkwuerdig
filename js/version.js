@@ -1,6 +1,7 @@
 // The version of the app and what changed, newest first. sw.js reads it too: a new number is what tells installed copies to update.
-self.VERSION = '1.1.0';
+self.VERSION = '1.1.1';
 self.CHANGES = [
+  {v: '1.1.1', date: '2026-12-24', en: ['Long German words no longer push the idioms page off a small screen'], de: ['Lange deutsche Wörter schieben die Seite mit den Redewendungen auf kleinen Bildschirmen nicht mehr zur Seite']},
   {v: '1.1.0', date: '2026-12-24', en: ['New drawings for all 56 idioms that show exactly what the words say', 'New mouth drawings, with the airflow, the voice and the tongue at rest', 'A version number, and this list', 'A download button and a smaller ZIP without the developer files', 'Pictures from an image AI match the style of the app more closely, with a sample picture you can send along'], de: ['Neue Zeichnungen für alle 56 Redewendungen, die genau zeigen, was die Wörter sagen', 'Neue Zeichnungen vom Mund, mit Luftstrom, Stimme und Zunge in Ruhe', 'Eine Versionsnummer und diese Liste', 'Ein Download-Knopf und eine kleinere ZIP-Datei ohne Entwicklerdateien', 'Bilder aus einer Bild-KI passen besser zum Stil der App, mit einem Musterbild zum Mitschicken']},
   {v: '1.0.0', date: '2026-12-24', en: ['A home page that explains everything', 'The whole app in German', 'Your words saved in your own folder', '36 grammar lessons, idioms and levels from A1 to C2'], de: ['Eine Startseite, die alles erklärt', 'Die ganze App auf Deutsch', 'Deine Wörter in deinem eigenen Ordner gespeichert', '36 Grammatiklektionen, Redewendungen und Niveaus von A1 bis C2']}
 ];
