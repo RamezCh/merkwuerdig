@@ -44,7 +44,7 @@ const marked = (c, t) => { const s = spot(c, t); return words(t, s && s[1]); };
 
 /* ---------- explanations in English, German or both ---------- */
 const explain = () => mem('Explain') || 'en', EXPLAIN = [['en', 'English'], ['de', 'German'], ['both', 'Both']];
-const brief = m => { m = String(m || '').replace(/^(\([^)]*\)\s*)+/, '').split(';')[0].trim(); return m.length > 130 ? m.slice(0, 126).replace(/\s+\S*$/, '') + ' …' : m; };
+const brief = m => { m = String(m || '').replace(/\[\d+[a-z]?\]/g, '').replace(/^(\([^)]*\)\s*)+/, '').split(';')[0].trim(); return m.length > 130 ? m.slice(0, 126).replace(/\s+\S*$/, '') + ' …' : m; };
 // German meanings of words that are not cards yet, read from Wiktionary a page at a time
 const defs = new Map(); let defT, defOn = false;
 const keyOf = w => w.key || (/^(der|die|das) /.test(w.de) ? {der: 'r ', die: 'e ', das: 's '}[w.de.slice(0, 3)] + w.de.slice(4) : w.de);
@@ -63,7 +63,7 @@ function needDefs(list, then) {
   clearTimeout(defT); defT = setTimeout(async () => {
     if (defOn) return needDefs(list, then); defOn = true;
     try { const by = await Wikt.many(l.map(w => bare(keyOf(w))));
-      for (const w of l) { const k = keyOf(w), es = by[bare(k)] || [], art = {r: 'der', e: 'die', s: 'das'}[(k.match(/^([res]) /) || [])[1]], fit = es.filter(e => art ? e.article === art : e.pos !== 'noun'), e = fit.length > 1 ? Importer.best(fit, {de: w.de || (art ? art + ' ' : '') + w.word, en: w.en}) || fit[0] : fit[0]; defs.set(k, brief(e && e.means[0])); }
+      for (const w of l) { const k = keyOf(w), es = by[bare(k)] || [], art = {r: 'der', e: 'die', s: 'das'}[(k.match(/^([res]) /) || [])[1]], match = es.filter(e => art ? e.article === art : e.pos !== 'noun'), fit = match.length || !art ? match : es.filter(e => e.pos === 'noun' && !e.article || e.pluralOnly), e = fit.length > 1 ? Importer.best(fit, {de: w.de || (art ? art + ' ' : '') + w.word, en: w.en}) || fit[0] : fit[0]; defs.set(k, brief(e && e.means[0])); }
       then(); } catch (x) {} defOn = false; }, 60);
 }
 const again = v => () => { if (S.view !== v || document.activeElement.tagName === 'INPUT' && v !== 'base') return; if (v === 'base' && document.activeElement.id === 'basefind') return listOnly(); const y = scrollY; render(); scrollTo(0, y); };
