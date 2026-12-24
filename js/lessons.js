@@ -537,6 +537,6 @@ if (D) { for (const raw of D.split('\n')) {
     const of = t => de.body.filter(b => b.t === t); de.flat = {'>': of('p'), '!': of('feel'), '#': of('table').flatMap(b => b.rows), '=': of('ex').flatMap(b => b.list), '?': de.tasks.filter(t => t.opts), '~': de.tasks.filter(t => t.order)}; continue; }
   const x = take(k, de.flat[k]);
   if (k === '>' || k === '!') x.text = p[0]; else if (k === '#') { if (p[0] !== '-') x.splice(0, x.length, ...p[0].split(';').map(c => c.trim())); } else if (k === '=') x.note = p[0];
-  else if (k === '~') { x.why = p[0]; x.q = 'Bilde einen Satz'; } else if (p.length === 1) x.why = p[0]; else if (p.length === 5) Object.assign(x, {q: p[0], right: p[1], opts: p.slice(1, 4), why: p[4]}); else bad('question ' + p[0]);
+  else if (k === '~') { x.why = p[0]; x.en = x.q; x.q = 'Bilde einen Satz'; } else if (p.length === 1) x.why = p[0]; else if (p.length === 5) Object.assign(x, {q: p[0], right: p[1], opts: p.slice(1, 4), why: p[4]}); else bad('question ' + p[0]);
 } close(); }
 })();

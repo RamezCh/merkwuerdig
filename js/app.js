@@ -50,7 +50,10 @@ const defs = new Map(); let defT, defOn = false;
 const keyOf = w => w.key || (/^(der|die|das) /.test(w.de) ? {der: 'r ', die: 'e ', das: 's '}[w.de.slice(0, 3)] + w.de.slice(4) : w.de);
 const bare = k => k.replace(/^[res] (?=[A-ZÄÖÜ])/, '');
 const enOf = c => Array.isArray(c.en) ? c.en.join(', ') : c.en || '';
-const deOf = c => c.means ? brief(c.means[0]) : c.phrase ? c.plain || '' : defs.get(keyOf(c)) || '';
+// Wiktionary often starts with the scientific or the old sense. Take the first everyday one, if there is one.
+const SPECIAL = /^\(?(?:[^):]*, )?(Physik|Mathematik|Informatik|Philosophie|Astronomie|Geologie|Linguistik|Logik|Statistik|Heraldik|Jägersprache|Seemannssprache|Seefahrt|Geometrie|veraltet|veraltend|historisch)\b/;
+const everyday = l => (l || []).find(m => m && !SPECIAL.test(m)) || (l || [])[0];
+const deOf = c => c.means ? brief(c.pos === 'phrase' ? c.means[0] : everyday(c.means)) : c.phrase ? c.plain || '' : defs.get(keyOf(c)) || '';
 // Plain text, for quiz answers and hints
 const gloss = c => { const m = explain(), d = deOf(c), e = enOf(c); return m === 'en' ? e || d : !d ? e : m === 'de' || !e ? d : `${d} (${e})`; };
 // The same as HTML: German carries its language for screen readers
@@ -63,7 +66,7 @@ function needDefs(list, then) {
   clearTimeout(defT); defT = setTimeout(async () => {
     if (defOn) return needDefs(list, then); defOn = true;
     try { const by = await Wikt.many(l.map(w => bare(keyOf(w))));
-      for (const w of l) { const k = keyOf(w), es = by[bare(k)] || [], art = {r: 'der', e: 'die', s: 'das'}[(k.match(/^([res]) /) || [])[1]], match = es.filter(e => art ? e.article === art : e.pos !== 'noun'), fit = match.length || !art ? match : es.filter(e => e.pos === 'noun' && !e.article || e.pluralOnly), e = fit.length > 1 ? Importer.best(fit, {de: w.de || (art ? art + ' ' : '') + w.word, en: w.en}) || fit[0] : fit[0]; defs.set(k, brief(e && e.means[0])); }
+      for (const w of l) { const k = keyOf(w), es = by[bare(k)] || [], art = {r: 'der', e: 'die', s: 'das'}[(k.match(/^([res]) /) || [])[1]], match = es.filter(e => art ? e.article === art : e.pos !== 'noun'), fit = match.length || !art ? match : es.filter(e => e.pos === 'noun' && !e.article || e.pluralOnly), e = fit.length > 1 ? Importer.best(fit, {de: w.de || (art ? art + ' ' : '') + w.word, en: w.en}) || fit[0] : fit[0]; defs.set(k, brief(e && everyday(e.means))); }
       then(); } catch (x) {} defOn = false; }, 60);
 }
 const again = v => () => { if (S.view !== v || document.activeElement.tagName === 'INPUT' && v !== 'base') return; if (v === 'base' && document.activeElement.id === 'basefind') return listOnly(); const y = scrollY; render(); scrollTo(0, y); };
@@ -100,7 +103,7 @@ const welcome = () => `<section class="welcome"><h1>Learn German words that stic
 const levelRow = () => `<div class="cefr" role="group" aria-label="My level">${LEVELS.map(([v, t]) => `<button type="button" data-a="level" data-v="${v}" aria-pressed="${!!mem('Level') && v === Importer.level()}"><b>${v}</b><span>${t}</span></button>`).join('')}</div>`;
 const explainRow = () => `<div class="row" role="group" aria-label="Explain words in">${EXPLAIN.map(([v, t]) => `<button type="button" data-a="explain" data-v="${v}" aria-pressed="${explain() === v}">${t}</button>`).join('')}</div>`;
 const guide = () => `<section class="guide" aria-label="How it works"><h2>How it works</h2><ol><li><a href="#find"><b>Find words</b><span class="soft">By level and topic, by place, or look something up.</span></a></li><li><a href="#practise"><b>Practise</b><span class="soft">Review a few minutes a day. Learn grammar, idioms and pronunciation.</span></a></li><li><a href="#words"><b>My words</b><span class="soft">All your cards. Open one to add your own sentence, picture or note.</span></a></li></ol></section>`;
-const nextUp = () => { const l = Learn.next(), lv = Importer.level(); return `<section class="stack"><h2>Next for you</h2><div class="tiles two">${l ? tile('#grammar=' + l.id, Learn.art(l), esc(l.name), esc(l.about), `Grammar ${l.level}`) : ''}${tile('#base=' + lv, drawn('orange', 'dog', 'apple', 'train'), `New ${lv} words`, 'Pick a topic and sort twenty words.', 'Words')}</div></section>`; };
+const nextUp = () => { const l = Learn.next(), lv = Importer.level(), due = Learn.due().length; return `<section class="stack"><h2>Next for you</h2><div class="tiles two">${due ? tile('#grammar=mix', drawn('green', 'clock', 'book', 'star'), 'Refresh your grammar', `${due === 1 ? 'One lesson is' : `${due} lessons are`} due again. ${Math.min(5, Object.keys(Learn.done()).length) * 2} short questions.`, 'Grammar') : ''}${l ? tile('#grammar=' + l.id, Learn.art(l), esc(l.name), esc(l.about), `Grammar ${l.level}`) : ''}${tile('#base=' + lv, drawn('orange', 'dog', 'apple', 'train'), `New ${lv} words`, 'Pick a topic and sort twenty words.', 'Words')}</div></section>`; };
 function todayView() {
   const fresh = (starterOnly() && !mem('Help')) || S.help, bk = backupAge(), last = cards.filter(c => !starter(c)).slice(0, 4);
   return `<div class="in page">${fresh ? welcome() : `<h1>Today</h1>${reviewCard()}`}
@@ -565,7 +568,7 @@ function reviewView() {
 }
 
 /* ---------- backup ---------- */
-const dump = () => JSON.stringify({app: 'germanlab', version: 2, days: days(), known: [...known].join('|'), ear: JSON.parse(mem('Ear') || '{}'), lessons: JSON.parse(mem('Lessons') || '{}'), levels: JSON.parse(mem('Levels') || '{}'), level: mem('Level') ? Importer.level() : '', cards});
+const dump = () => JSON.stringify({app: 'germanlab', version: 2, days: days(), known: [...known].join('|'), ear: JSON.parse(mem('Ear') || '{}'), lessons: JSON.parse(mem('Lessons') || '{}'), plan: JSON.parse(mem('LessonPlan') || '{}'), levels: JSON.parse(mem('Levels') || '{}'), level: mem('Level') ? Importer.level() : '', cards});
 const stamp = () => `merkwuerdig-${new Date().toLocaleDateString('sv')}`;
 const saved = () => { mem('Backup', Date.now()); if (HUB() || S.view === 'settings') render(); };
 function backup() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([dump()], {type: 'application/json'})); a.download = stamp() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); toast(`Saved a backup of ${cards.length} cards to your downloads.`); saved(); }
@@ -589,6 +592,7 @@ async function restore(file) {
   if (j.days && typeof j.days === 'object') { const d = days(); for (const k in j.days) if (/^\d+$/.test(k) && +j.days[k] > 0) d[k] = Math.max(d[k] || 0, +j.days[k]); mem('Days', JSON.stringify(d)); }
   const k0 = known.size; if (typeof j.known === 'string') { const have = cardKeys(); for (const k of j.known.split('|')) if (k && k.length < 80 && !have.has(k)) known.add(k); saveKnown(); } if (j.ear && typeof j.ear === 'object' && !mem('Ear')) mem('Ear', JSON.stringify(j.ear));
   if (j.lessons && typeof j.lessons === 'object') { const d = Learn.done(); for (const l of LESSONS) if (+j.lessons[l.id] > 0) d[l.id] = Math.max(d[l.id] || 0, +j.lessons[l.id]); mem('Lessons', JSON.stringify(d)); }
+  if (j.plan && typeof j.plan === 'object') Learn.mergePlan(j.plan);
   if (j.levels && typeof j.levels === 'object') { const d = Learn.passed(); for (const l of Learn.CEFR) if (/^\d{4}-\d\d-\d\d$/.test(j.levels[l])) d[l] = d[l] || j.levels[l]; mem('Levels', JSON.stringify(d)); } if (!mem('Level') && Learn.CEFR.includes(j.level)) setLevel(j.level);
   cards.sort((a, b) => (b.added || 0) - (a.added || 0)); render(); toast(known.size > k0 ? `${n} new, ${u} brought up to date, ${num(known.size - k0)} more known words.` : n || u ? `${n} new, ${u} brought up to date.` : 'Nothing new in this file. You already have the latest.');
 }
@@ -624,7 +628,7 @@ const act = {
 Object.assign(act, Bench.act, Importer.act, Trainer.act, Learn.act, baseAct, {explain: v => { mem('Explain', v); Learn.lang(); render(); }, homelearn: v => { const w = Base.all()[+v]; addBase([w]); toast(`Added „${w.word}“.`); render(); const i = $('#find'); if (i) { i.focus(); hint(); } }}, {checked: () => { const c = card(); delete c.ai; c.examples = (c.examples || []).map(exText); save(c); render(); toast('Marked as checked.'); }});
 Importer.start({cards: () => cards, today, toast, words, build, lookup: Wikt.lookup, phrase: newPhrase, many: addMany, dueToday: () => 0, add: async c => { cards.unshift(c); await save(c); }, redraw: () => S.view === 'import' && render()});
 Trainer.start(() => S.view === 'sounds' && render(), {toast, speak: w => speak(w, .9)});
-Learn.start({mem, level: Importer.level, setLevel, NAMES: Object.fromEntries(LEVELS), drawn, crumb, trans, glossH, explain, scene: s => Compose.svg(s, ''), redraw: () => S.view === 'learn' && render(), count: countDay,
+Learn.start({mem, today, level: Importer.level, setLevel, NAMES: Object.fromEntries(LEVELS), drawn, crumb, trans, glossH, explain, scene: s => Compose.svg(s, ''), redraw: () => S.view === 'learn' && render(), count: countDay,
   german: w => explain() === 'en' ? '' : w.phrase ? w.plain : without(w, deOf(w)), fetchDefs: l => new Promise(ok => { needDefs(l, ok); setTimeout(() => l.every(w => defs.has(keyOf(w))) && ok(), 80); }),
   addWords: l => addBase(l), addPhrases: l => addBook(l, -1), skipTo: (lv, miss) => { const have = cardKeys(), not = new Set(miss.map(w => w.key)), l = Base.all().slice(0, Base.BANDS[Learn.CEFR.indexOf(lv)][1]).filter(w => !have.has(w.key) && !not.has(w.key) && !known.has(w.key)); l.forEach(w => known.add(w.key)); saveKnown(); toast(`${num(l.length)} words marked as known.`, () => { l.forEach(w => known.delete(w.key)); saveKnown(); render(); }); }});
 Bench.start(() => S.view === 'lab' && render(), {lookup: Wikt.lookup, offline: () => toast(offline), find: v => act.family(v)});
@@ -671,7 +675,12 @@ function route() {
 // A message belongs to the page it appeared on
 addEventListener('hashchange', () => { if (Date.now() - toastAt > 700) $('#toast').classList.remove('on'); route(); });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.install = e; if (S.view === 'settings' && document.activeElement.id !== 'find') render(); });
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+// A new version loads in the background. It starts when you say so, or the next time the app is opened.
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(reg => {
+  const offer = w => { if (!w || !navigator.serviceWorker.controller) return; $('#update').hidden = false; $('#update button').onclick = () => { navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), {once: true}); w.postMessage('update'); }; };
+  offer(reg.waiting); reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); }); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - looked > 36e5) { looked = Date.now(); reg.update().catch(() => {}); } });
+}).catch(() => {}); let looked = Date.now();
 (async () => {
   try { cards = (await Store.all()).sort((a, b) => (b.added || 0) - (a.added || 0)); } catch (e) {}
   let seeded; try { seeded = localStorage.germanlabSeeded; } catch (e) {}

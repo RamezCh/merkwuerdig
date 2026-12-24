@@ -10,6 +10,10 @@ const plain = p => p.replace(/[*_]/g, ''), marks = t => esc(t).replace(/\*([^*]+
 const ofLevel = l => LESSONS.filter(x => x.level === l).map(x => byId(x.id)), byId = id => { const l = LESSONS.find(l => l.id === id); return l && inGerman() ? l.de : l; };
 // Lessons follow the language chosen for explanations, unless it is switched on the page
 const inGerman = () => view.lang ? view.lang === 'de' : api.explain && api.explain() !== 'en';
+// Finished lessons come back after 1, 3, 7, 16, 35 and 90 days: [step, day it is due]
+const WAIT = [1, 3, 7, 16, 35, 90], plan = () => read('LessonPlan');
+const due = () => { const d = done(), p = plan(), t = api.today(); return LESSONS.filter(l => d[l.id] && !(p[l.id] && p[l.id][1] > t)).sort((a, b) => (p[a.id] || [0, 0])[1] - (p[b.id] || [0, 0])[1]); };
+function replan(id, ok) { const p = plan(), t = api.today(), [step, day] = p[id] || [-1, 0]; if (ok && day > t) return; const n = ok ? Math.min(step + 1, WAIT.length - 1) : Math.max(0, step - 2); p[id] = [n, t + (ok ? WAIT[n] : 1)]; api.mem('LessonPlan', JSON.stringify(p)); }
 const next = () => { const d = done(), i = Math.max(0, CEFR.indexOf(api.level())); return [...CEFR.slice(i), ...CEFR.slice(0, i).reverse()].flatMap(ofLevel).find(l => !d[l.id]); };
 const art = l => api.drawn(l.bg, ...l.art);
 
@@ -30,7 +34,8 @@ function go() {
 }
 function finish() {
   Q.end = true;
-  if (Q.kind === 'lesson') { const d = done(); d[Q.id] = Math.max(d[Q.id] || 0, Q.right || .1); api.mem('Lessons', JSON.stringify(d)); }
+  if (Q.kind === 'lesson') { const d = done(); d[Q.id] = Math.max(d[Q.id] || 0, Q.right || .1); api.mem('Lessons', JSON.stringify(d)); replan(Q.id, Q.right >= Q.of - 1); }
+  if (Q.kind === 'mix') for (const id of new Set(Q.list.map(t => t.lesson))) replan(id, !Q.missed.some(i => Q.list[i].lesson === id));
   if (Q.kind === 'check' && Q.right / Q.of >= .8) { const p = passed(); p[Q.level] = new Date().toISOString().slice(0, 10); api.mem('Levels', JSON.stringify(p)); Q.up = true; const n = CEFR[CEFR.indexOf(Q.level) + 1]; if (n && CEFR.indexOf(api.level()) < CEFR.indexOf(n)) api.setLevel(n); }
   if (Q.kind === 'place') { Q.found = CEFR.find(l => { const g = Q.levels[l]; return !g || g[0] / g[1] < .7; }) || 'C2'; api.setLevel(Q.found); }
 }
@@ -47,7 +52,7 @@ function quiz(back) {
   return `<div class="rev">${back}${bar()}${t.scene ? `<div class="pic">${api.scene(t.scene)}</div>` : ''}<div><p class="ask">${t.qde ? `<span lang="de">${esc(t.q)}</span>` : esc(t.q)}</p>${t.hint ? `<p class="soft">${t.hintde ? `<span lang="de">${esc(t.hint)}</span>` : esc(t.hint)}</p>` : t.order ? '<p class="soft">Tap the blocks in the right order</p>' : ''}</div>
   ${o ? `<div class="opts">${o.map((x, n) => `<button type="button" data-a="qpick" data-v="${esc(x)}" data-n="${n + 1}" ${a ? 'disabled' : ''} class="${a && x === t.right ? 'right' : a && x === a.v ? 'wrong' : ''}">${esc(x)}</button>`).join('')}</div>${a || !Q.test ? '' : '<div class="row"><button type="button" class="quiet" data-a="qpick" data-v="">I don’t know</button></div>'}`
     : a ? '' : `<div class="stack"><p class="built" lang="de"><b>${esc(t.order[0])}</b>${Q.built.map((i, n) => `<button type="button" data-a="qback" data-v="${n}" aria-label="Take back ${esc(t.tiles[i])}">${esc(t.tiles[i])}</button>`).join('')}</p><div class="row pool" lang="de">${t.tiles.map((w, i) => `<button type="button" data-a="qtile" data-v="${i}" ${Q.built.includes(i) ? 'disabled' : ''}>${esc(w)}</button>`).join('')}</div><div class="row"><button type="button" class="main" data-a="qcheck" ${Q.built.length < t.tiles.length ? 'disabled' : ''}>Check</button></div></div>`}
-  <div role="status">${a ? `<div class="say"><b>${a.ok ? 'Correct' : 'Not yet'}${a.ok && o ? '' : `: <span>${esc(t.right)}</span>`}</b>${t.why ? `<p${t.german || t.whyde ? ' lang="de"' : ''}>${esc(t.why)}</p>` : ''}${t.word ? `<p class="soft"><span lang="de">${esc((t.word.article ? t.word.article + ' ' : '') + t.word.word)}</span>: ${esc(t.word.en)}</p>` : ''}${a.ok || Q.test ? '' : '<p class="soft small">It comes back in a moment.</p>'}</div>` : ''}</div>
+  <div role="status">${a ? `<div class="say"><b>${a.ok ? 'Correct' : 'Not yet'}${a.ok && o ? '' : `: <span>${esc(t.right)}</span>`}</b>${t.why ? `<p${t.german || t.whyde ? ' lang="de"' : ''}>${esc(t.why)}</p>` : ''}${t.en ? api.trans(t.en) : ''}${t.word ? `<p class="soft"><span lang="de">${esc((t.word.article ? t.word.article + ' ' : '') + t.word.word)}</span>: ${esc(t.word.en)}</p>` : ''}${a.ok || Q.test ? '' : '<p class="soft small">It comes back in a moment.</p>'}</div>` : ''}</div>
   ${a ? `<div class="row"><button type="button" class="main" data-a="qnext">Next</button>${t.lesson && Q.kind !== 'lesson' ? `<span class="soft small">From the lesson “${esc(byId(t.lesson).name)}”</span>` : ''}</div>` : ''}</div>`;
 }
 function result(back) {
@@ -57,7 +62,7 @@ function result(back) {
   if (Q.kind === 'place') { const i = CEFR.indexOf(Q.found); return `<div class="rev">${back}<div class="pic">${api.drawn('green', 'happy person', 'sign', 'star')}</div><h1>${Q.found} is a good place to start</h1><p>An estimate from ${Object.values(Q.levels).reduce((s, g) => s + g[1], 0)} questions, not an official result. You can change it at any time.</p>${i ? `<div class="note est"><p>Skip the easy words? This marks the words of ${CEFR.slice(0, i).join(', ')} as known, except those in your cards and the ones you missed.</p><button type="button" data-a="qskip" ${Q.skipped ? 'disabled' : ''}>${Q.skipped ? 'Done' : 'Mark as known'}</button></div>` : ''}<div class="row"><a class="btn main" href="#base=${Q.found}">See your ${Q.found} words</a><a class="btn" href="#grammar=${Q.found}">See ${Q.found} grammar</a></div></div>`; }
   if (Q.kind === 'idioms') return `<div class="rev">${back}<h1>${all ? 'You have a feel for this' : 'Round done'}</h1><p>${Q.right} of ${Q.of} right the first time.</p>${wrong.length ? `<ul class="book">${wrong.map(t => `<li class="phrase"><div class="sayit"><span lang="de"><b>${esc(t.idiom.de)}</b></span><span class="soft">${api.glossH(t.idiom)}</span></div></li>`).join('')}</ul>` : ''}<div class="row"><button type="button" class="main" data-a="idiomstart">Another round</button>${wrong.length ? `<button type="button" data-a="qidioms" ${Q.added ? 'disabled' : ''}>${Q.added ? 'Added to your cards' : 'Add the missed ones to my cards'}</button>` : ''}<button type="button" data-a="qend">See all idioms</button></div></div>`;
   const l = Q.id && byId(Q.id), n = next();
-  return `<div class="rev">${back}<div class="pic">${l ? art(l) : api.drawn('yellow', 'trophy', 'star')}</div><h1>${all ? 'All right the first time' : 'Lesson done'.replace('Lesson', l ? 'Lesson' : 'Round')}</h1><p>${Q.right} of ${Q.of} right the first time.${l ? ' It now also comes up in the mixed practice.' : ''}</p>${l ? '' : see}<div class="row">${l && n ? `<a class="btn main" href="#grammar=${n.id}">Next: ${esc(n.name)}</a>` : ''}${l ? '<button type="button" data-a="qend">Read it again</button>' : '<button type="button" class="main" data-a="mixstart">Another round</button>'}<a class="btn" href="#grammar=${l ? l.level : ''}">All lessons</a></div></div>`;
+  return `<div class="rev">${back}<div class="pic">${l ? art(l) : api.drawn('yellow', 'trophy', 'star')}</div><h1>${all ? 'All right the first time' : 'Lesson done'.replace('Lesson', l ? 'Lesson' : 'Round')}</h1><p>${Q.right} of ${Q.of} right the first time.${l ? ' It comes back for a refresh later.' : ''}</p>${l ? '' : see}<div class="row">${l && n ? `<a class="btn main" href="#grammar=${n.id}">Next: ${esc(n.name)}</a>` : ''}${l ? '<button type="button" data-a="qend">Read it again</button>' : '<button type="button" class="main" data-a="mixstart">Another round</button>'}<a class="btn" href="#grammar=${l ? l.level : ''}">All lessons</a></div></div>`;
 }
 
 /* ---------- grammar ---------- */
@@ -68,7 +73,7 @@ function index() {
   const lv = CEFR.includes(view.id) ? view.id : api.level(), d = done(), l = ofLevel(lv), have = LESSONS.filter(x => d[x.id]);
   return `<div class="in imp"><div>${api.crumb('practise', 'Practise')}<h1>Grammar</h1><p class="lead">Short lessons that show the idea behind a rule, so it starts to feel right. Read for a minute, then try six questions.</p></div>${levels(lv, 'grammar')}
   <div class="places">${l.map(x => `<a href="#grammar=${x.id}"><div class="pic">${art(x)}</div><b>${esc(x.name)}${d[x.id] ? ' <span class="tick" role="img" aria-label="done">✓</span>' : ''}</b><span class="soft small">${esc(x.about)}</span></a>`).join('')}</div>
-  ${have.length > 1 ? `<div class="note est"><p><b>Mixed practice.</b> Ten questions from the ${have.length} lessons you have done.</p><button type="button" class="main" data-a="mixstart">Start</button></div>` : ''}
+  ${have.length ? `<div class="note est"><p><b>Mixed practice.</b> ${due().length ? `${due().length === 1 ? 'One lesson is' : `${due().length} lessons are`} due again. ` : 'Nothing is due, but you can practise anyway. '}${Math.min(5, have.length) * 2} questions from lessons you have done.</p><button type="button" class="main" data-a="mixstart">Start</button></div>` : ''}
   <p class="small soft">Written for this app and not checked by a teacher. The level of a lesson follows where courses usually teach it.</p></div>`;
 }
 function lesson(l) {
@@ -79,7 +84,8 @@ function lesson(l) {
   return `<div class="in imp less"><div>${api.crumb('grammar=' + l.level, `Grammar ${l.level}`)}<h1${lang}>${esc(l.name)}</h1><p class="lead"${lang}>${esc(l.about)}</p><button type="button" class="quiet small" data-a="lessonlang" data-v="${g ? 'en' : 'de'}">${g ? 'Read in English' : 'Auf Deutsch lesen'}</button></div>${l.body.map(part).join('')}
   <div class="row"><button type="button" class="main" data-a="lessonstart" data-v="${l.id}">Try it: ${l.tasks.length} questions</button>${nx ? `<a class="btn" href="#grammar=${nx.id}">Skip to: ${esc(nx.name)}</a>` : ''}</div></div>`;
 }
-function mixed() { const d = done(); start('mix', mix(LESSONS.filter(l => d[l.id]).flatMap(l => taskOf(byId(l.id)))).slice(0, 10)); }
+// Two questions each from five lessons, the ones that are due first
+function mixed() { const d = done(), first = due(), l = [...first, ...mix(LESSONS.filter(l => d[l.id] && !first.includes(l)))].slice(0, 5); start('mix', mix(l.flatMap(l => mix(taskOf(byId(l.id))).slice(0, 2)))); }
 
 /* ---------- idioms ---------- */
 const idioms = () => SITUATIONS.flatMap(s => s.idioms);
@@ -123,7 +129,8 @@ const act = {
   qskip: () => { Q.skipped = true; api.skipTo(Q.found, Q.missed.map(i => Q.list[i].word).filter(Boolean)); api.redraw(); }
 };
 window.Learn = {CEFR, act, next, done, passed, levels, count: l => [ofLevel(l).filter(x => done()[x.id]).length, ofLevel(l).length], art,
-  start: a => { api = a; }, lang: () => { view.lang = ''; }, ok: (k, id) => k !== 'grammar' || !id || CEFR.includes(id) || !!byId(id),
-  open: (k, id) => { view = {k, id, lang: k === 'grammar' ? view.lang : ''}; Q = null; },
+  start: a => { api = a; }, lang: () => { view.lang = ''; }, ok: (k, id) => k !== 'grammar' || !id || id === 'mix' || CEFR.includes(id) || !!byId(id),
+  open: (k, id) => { view = {k, id, lang: k === 'grammar' ? view.lang : ''}; Q = null; if (id === 'mix' && Object.keys(done()).length) mixed(); }, due,
+  mergePlan: x => { const p = plan(); for (const l of LESSONS) { const a = x[l.id], b = p[l.id]; if (Array.isArray(a) && a.length === 2 && a.every(Number.isFinite) && a[0] >= 0 && a[0] < WAIT.length && (!b || a[1] > b[1])) p[l.id] = a; } api.mem('LessonPlan', JSON.stringify(p)); },
   view: () => view.k === 'level' ? checkView() : view.k === 'idioms' ? Q ? quiz(api.crumb('idioms', 'Idioms').replace('<a', '<a data-a="qend"')) : gallery() : Q ? quiz(api.crumb('grammar' + (Q.id ? '=' + Q.id : ''), Q.id ? esc(byId(Q.id).name) : 'Grammar').replace('<a', '<a data-a="qend"')) : byId(view.id) ? lesson(byId(view.id)) : index()};
 })();
