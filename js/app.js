@@ -9,7 +9,7 @@ let cards = [], S = {snd: 0, tense: 'Präsens', idi: 0, pick: null, found: null,
 const card = () => cards.find(c => c.id === S.id);
 const kind = c => c.pos === 'noun' ? c.article : ['verb', 'adj', 'phrase'].includes(c.pos) ? c.pos : '';
 const isDue = c => (c.due ?? 0) <= today();
-const mem = (k, v) => { try { if (v === undefined) return localStorage['germanlab' + k]; localStorage['germanlab' + k] = v; } catch (e) {} };
+const mem = (k, v) => { try { if (v === undefined) return localStorage['germanlab' + k]; localStorage['germanlab' + k] = v; if (!/^(Backup|Start|Import)$/.test(k)) Folder.touch(); } catch (e) {} };
 // Never shown in a review yet
 const isNew = c => !(c.reps || c.box || c.first);
 const starter = c => c.sample || PHRASES.some(p => p.id === c.id);
@@ -20,7 +20,7 @@ const waiting = () => cards.filter(c => isDue(c) && isNew(c) && !(beginner() && 
 const todo = () => [...cards.filter(c => isDue(c) && !isNew(c)), ...waiting().slice(0, Math.max(0, +(mem('New') || 10) + bonus - cards.filter(c => c.first === today()).length))];
 let tt; let undo = null; let toastAt = 0; const toast = (m, back) => { toastAt = Date.now(); const t = $('#toast'); t.textContent = m; undo = back || null; if (back) { const b = document.createElement('button'); b.type = 'button'; b.dataset.a = 'undo'; b.textContent = 'Undo'; t.append(' ', b); } t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => { t.classList.remove('on'); undo = null; }, back ? 8000 : 3800); };
 // "mod" is the last change to a card's content, "rev" the last answer. Restoring a backup uses them to keep the newer half of each.
-const save = (c, how) => { if (how === 'rev') c.rev = Date.now(); else if (how !== 'quiet') c.mod = Date.now(); return Store.put(c).catch(() => toast('Could not save. Your browser storage may be full or blocked.')); };
+const save = (c, how) => { if (how === 'rev') c.rev = Date.now(); else if (how !== 'quiet') c.mod = Date.now(); Folder.touch(); return Store.put(c).catch(() => toast('Could not save. Your browser storage may be full or blocked.')); };
 const saveSoon = c => { clearTimeout(saves[c.id]); saves[c.id] = setTimeout(() => { delete saves[c.id]; save(c); }, 400); };
 addEventListener('pagehide', () => { for (const id in saves) { const c = cards.find(c => c.id === id); if (c) Store.put(c); } });
 const offline = 'Could not reach Wiktionary. Check your connection and try again.';
@@ -43,7 +43,7 @@ const words = (t, own) => String(t || '').split(/([\p{L}]+(?:-[\p{L}]+)*)/u).map
 const marked = (c, t) => { const s = spot(c, t); return words(t, s && s[1]); };
 
 /* ---------- explanations in English, German or both ---------- */
-const explain = () => mem('Explain') || 'en', EXPLAIN = [['en', 'English'], ['de', 'German'], ['both', 'Both']];
+const explain = () => I18n.on() ? 'de' : mem('Explain') || 'en', EXPLAIN = [['en', 'English'], ['de', 'German'], ['both', 'Both']];
 const brief = m => { m = String(m || '').replace(/\[\d+[a-z]?\]/g, '').replace(/^(\([^)]*\)\s*)+/, '').split(';')[0].trim(); return m.length > 130 ? m.slice(0, 126).replace(/\s+\S*$/, '') + ' …' : m; };
 // German meanings of words that are not cards yet, read from Wiktionary a page at a time
 const defs = new Map(); let defT, defOn = false;
@@ -57,9 +57,9 @@ const deOf = c => c.means ? brief(c.pos === 'phrase' ? c.means[0] : everyday(c.m
 // Plain text, for quiz answers and hints
 const gloss = c => { const m = explain(), d = deOf(c), e = enOf(c); return m === 'en' ? e || d : !d ? e : m === 'de' || !e ? d : `${d} (${e})`; };
 // The same as HTML: German carries its language for screen readers
-const glossH = c => { const m = explain(), d = deOf(c), e = enOf(c); return m === 'en' && e || !d ? esc(e) : `<span lang="de">${esc(d)}</span>${m === 'both' && e ? `<span class="en"> ${esc(e)}</span>` : ''}`; };
+const glossH = c => { const m = explain(), d = deOf(c), e = enOf(c); return m === 'en' && e || !d ? `<span lang="en">${esc(e)}</span>` : `<span lang="de">${esc(d)}</span>${m === 'both' && e ? `<span class="en" lang="en"> ${esc(e)}</span>` : ''}`; };
 // An English translation: open, or behind a tap when you learn German through German
-const trans = t => !t ? '' : explain() === 'de' ? `<details class="tr"><summary>English</summary><p class="small soft">${esc(t)}</p></details>` : `<p class="small soft">${esc(t)}</p>`;
+const trans = t => !t || I18n.on() ? '' : explain() === 'de' ? `<details class="tr"><summary>English</summary><p class="small soft" lang="en">${esc(t)}</p></details>` : `<p class="small soft" lang="en">${esc(t)}</p>`;
 const without = (c, t) => { const w = c.word || ''; return w.length < 3 ? t : t.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '____'); };
 function needDefs(list, then) {
   if (explain() === 'en') return; const l = list.filter(w => !w.phrase && !w.means && !defs.has(keyOf(w))); if (!l.length) return;
@@ -97,10 +97,11 @@ const TILES = {
 };
 const tiles = (...k) => `<div class="tiles">${k.map(x => TILES[x]()).join('')}</div>`;
 // First visit: say what this is, ask one question, show the way
-const welcome = () => `<section class="welcome"><h1>Learn German words that stick</h1><p class="lead">Every word gets a picture, its sound and a sentence from your own life.</p>
-  <div class="stack"><h2>Explain words in</h2>${explainRow()}</div>
+const welcome = () => `<section class="welcome"><h1>Set it up, then start</h1><p class="lead">You can change all of this at any time in Settings.</p>
+  <div class="stack"><h2>App language</h2>${langRow()}</div>${I18n.on() ? '' : `<div class="stack"><h2>Explain words in</h2>${explainRow()}</div>`}
   <div class="stack"><h2>What is your level?</h2>${levelRow()}<p class="soft">Not sure? <a href="#level=find">Find my level</a> in a few minutes.</p></div></section>`;
-const levelRow = () => `<div class="cefr" role="group" aria-label="My level">${LEVELS.map(([v, t]) => `<button type="button" data-a="level" data-v="${v}" aria-pressed="${!!mem('Level') && v === Importer.level()}"><b>${v}</b><span>${t}</span></button>`).join('')}</div>`;
+const levelRow = () => `<div class="cefr" role="group" aria-label="My level">${LEVELS.map(([v, t]) => `<button type="button" data-a="level" data-v="${v}" aria-pressed="${(S.view === 'settings' || !!mem('Level')) && v === Importer.level()}"><b>${v}</b><span>${t}</span></button>`).join('')}</div>`;
+const langRow = () => `<div class="row" role="group" aria-label="App language"><button type="button" lang="en" data-a="ui" data-v="en" aria-pressed="${!I18n.on()}">English</button><button type="button" lang="de" data-a="ui" data-v="de" aria-pressed="${I18n.on()}">Nur Deutsch</button></div>`;
 const explainRow = () => `<div class="row" role="group" aria-label="Explain words in">${EXPLAIN.map(([v, t]) => `<button type="button" data-a="explain" data-v="${v}" aria-pressed="${explain() === v}">${t}</button>`).join('')}</div>`;
 const guide = () => `<section class="guide" aria-label="How it works"><h2>How it works</h2><ol><li><a href="#find"><b>Find words</b><span class="soft">By level and topic, by place, or look something up.</span></a></li><li><a href="#practise"><b>Practise</b><span class="soft">Review a few minutes a day. Learn grammar, idioms and pronunciation.</span></a></li><li><a href="#words"><b>My words</b><span class="soft">All your cards. Open one to add your own sentence, picture or note.</span></a></li></ol></section>`;
 const nextUp = () => { const l = Learn.next(), lv = Importer.level(), due = Learn.due().length; return `<section class="stack"><h2>Next for you</h2><div class="tiles two">${due ? tile('#grammar=mix', drawn('green', 'clock', 'book', 'star'), 'Refresh your grammar', `${due === 1 ? 'One lesson is' : `${due} lessons are`} due again. ${Math.min(5, Object.keys(Learn.done()).length) * 2} short questions.`, 'Grammar') : ''}${l ? tile('#grammar=' + l.id, Learn.art(l), esc(l.name), esc(l.about), `Grammar ${l.level}`) : ''}${tile('#base=' + lv, drawn('orange', 'dog', 'apple', 'train'), `New ${lv} words`, 'Pick a topic and sort twenty words.', 'Words')}</div></section>`; };
@@ -108,6 +109,7 @@ function todayView() {
   const fresh = (starterOnly() && !mem('Help')) || S.help, bk = backupAge(), last = cards.filter(c => !starter(c)).slice(0, 4);
   return `<div class="in page">${fresh ? welcome() : `<h1>Today</h1>${reviewCard()}`}
   ${fresh ? guide() : `<section class="stack"><h2>Look up a word</h2>${searchBox('Type a word in German or English to add it to your cards.')}</section>`}
+  ${['ask', 'lost', 'unreadable'].includes(Folder.F.state) ? `<div class="note"><p>Your folder <b>${esc(Folder.F.name)}</b> is not connected, so changes are only kept in this browser.</p><button type="button" data-a="${Folder.F.state === 'unreadable' ? 'folderpick' : 'folderresume'}">Connect again</button></div>` : ''}
   ${!fresh && bk >= 7 && cards.length > 5 ? `<div class="note"><p>Your cards exist only in this browser, and you have not saved a copy ${mem('Backup') ? `for ${bk} days` : 'yet'}.</p><button type="button" data-a="backup">Back up now</button></div>` : ''}
   ${fresh || !last.length ? '' : nextUp()}${fresh ? '' : last.length ? `<section class="stack"><div class="parthead"><h2>Added lately</h2><a href="#words">See all ${cards.length}</a></div><div class="deck">${last.map(cardLink).join('')}</div></section>` : `<section class="stack"><h2>Find your first words</h2>${tiles('base', 'sets', 'import')}</section>`}${fresh || !last.length ? '' : week()}</div>`;
 }
@@ -119,17 +121,27 @@ function wordsView() {
   ${cards.length > 8 ? `<div class="filter"><div class="row">${chips(['All', 'Due', ...(cards.some(hard) ? ['Difficult'] : []), 'Nouns', 'Verbs', 'Adjectives', 'Phrases'], S.show || 'All', 'show')}</div></div>` : ''}<p id="nohit" class="soft" hidden></p>
   ${deck(cards.filter(c => c.pos !== 'phrase'), 'Words')}${deck(cards.filter(c => c.pos === 'phrase'), 'Phrases')}</div>`;
 }
+const when = t => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+const folderLine = line => { const f = Folder.F, b = (a, t, k) => `<button type="button" ${k ? `class="${k}"` : ''} data-a="${a}">${t}</button>`;
+  return f.state === 'no' ? line('Your own folder', 'This browser can’t save to a folder. Chrome and Edge on Windows, Mac and Linux can. Use Back up below instead.', '')
+    : f.state === 'on' ? line('Your own folder', `<b>${esc(f.name)}</b>. ${f.at ? `Saved at ${when(f.at)}.` : 'Saving.'} Every change is saved by itself.`, b('foldernow', 'Save now') + b('folderstop', 'Stop using it', 'quiet'))
+    : f.state === 'ask' ? line('Your own folder', `<b>${esc(f.name)}</b>. The browser asks for your permission again after a restart.`, b('folderresume', 'Connect again', 'main') + b('folderstop', 'Stop using it', 'quiet'))
+    : f.state === 'unreadable' ? line('Your own folder', `The file merkwuerdig.json in <b>${esc(f.name)}</b> can’t be read, so nothing was changed there. Rename it or choose another folder.`, b('folderpick', 'Choose a folder', 'main') + b('folderstop', 'Stop using it', 'quiet'))
+    : f.state === 'lost' ? line('Your own folder', `The folder <b>${esc(f.name)}</b> can’t be reached. Your cards are still safe in this browser.`, b('folderresume', 'Try again', 'main') + b('folderpick', 'Choose another'))
+    : line('Your own folder', 'Choose a folder on this computer. Your words are saved there after every change and loaded from there.', b('folderpick', 'Choose a folder')); };
 function settingsView() {
   const line = (name, about, ctl) => `<li><div><b>${name}</b><span class="soft">${about}</span></div><div class="row">${ctl}</div></li>`, bk = backupAge();
   return `<div class="in page"><h1>Settings</h1><section class="stack"><h2>Learning</h2><ul class="setlist">
   ${line('My level', 'Decides which words and lessons you see first. <a href="#level=find">Find my level</a>', '')}<li class="wide">${levelRow()}</li>
-  ${line('Explain words in', 'With German or Both, meanings and grammar lessons are in German. English fills in where there is no German meaning.', explainRow())}
+  ${line('App language', 'German switches everything to German: menus, meanings and lessons.', langRow())}
+  ${I18n.on() ? '' : line('Explain words in', 'With German or Both, meanings and grammar lessons are in German. English fills in where there is no German meaning.', explainRow())}
   ${line('New cards a day', 'More are waiting until tomorrow, so reviews stay short.', `<select id="newcards" aria-label="New cards a day">${[5, 10, 20, 50].map(x => `<option ${x === +(mem('New') || 10) ? 'selected' : ''}>${x}</option>`).join('')}</select>`)}
   ${line('Say the word after each answer', 'Helps you connect spelling and sound.', `<button type="button" data-a="mute">${muted() ? 'Turn on' : 'Turn off'}</button>`)}</ul></section>
   <section class="stack"><h2>Your cards</h2><p class="soft">They live only in this browser. There is no account, and nobody else can see them.</p><ul class="setlist">
+  ${folderLine(line)}
   ${line('Back up', mem('Backup') ? `Last saved ${bk ? `${bk} ${bk === 1 ? 'day' : 'days'} ago` : 'today'}.` : 'You have not saved a copy yet.', `<button type="button" data-a="backup">Save a file</button>${canSend() ? '<button type="button" data-a="send">Send to another device</button>' : ''}`)}
   ${line('Bring cards in', 'From a backup or another device. The newer version of each card is kept.', '<button type="button" data-a="restore">Open a file</button>')}</ul></section>
-  <section class="stack"><h2>The app</h2><ul class="setlist">${S.install ? line('Install as an app', 'Opens from your home screen and works offline.', '<button type="button" data-a="install">Install</button>') : ''}${line('How it works', 'The short introduction from your first visit.', '<button type="button" data-a="help">Show it</button>')}</ul></section></div>`;
+  <section class="stack"><h2>The app</h2><ul class="setlist">${S.install ? line('Install as an app', 'Opens from your home screen and works offline.', '<button type="button" data-a="install">Install</button>') : ''}${line('What this app can do', 'The home page: install it, save to a folder, use your own AI.', '<a class="btn" href="#home">Open</a>')}</ul></section></div>`;
 }
 const LEVELS = [['A1', 'First words'], ['A2', 'The basics'], ['B1', 'I get by'], ['B2', 'Comfortable'], ['C1', 'Fluent'], ['C2', 'Near native']];
 const setLevel = v => { Importer.level(v); mem('Level', 1); mem('Help', 1); S.help = false; };
@@ -191,7 +203,7 @@ const ways = cur => `<div class="ways" role="navigation" aria-label="Choose word
 /* ---------- the word base ---------- */
 let known = new Set((mem('Known') || '').split('|').filter(Boolean)); const saveKnown = () => mem('Known', [...known].join('|'));
 const cardKeys = () => new Set(cards.filter(c => c.pos !== 'phrase').map(c => (c.pos === 'noun' && c.article ? {der: 'r ', die: 'e ', das: 's '}[c.article] : '') + c.word));
-const num = n => n.toLocaleString('en');
+const num = n => n.toLocaleString(I18n.on() ? 'de' : 'en');
 const loadBase = async () => { if (Base.all()) return true; try { await Base.load(); return true; } catch (e) { S.baseFail = true; return false; } };
 // Ready at once from the word base. Sound, forms, examples and a photo follow from Wiktionary in the background.
 function addBase(l) {
@@ -277,11 +289,16 @@ function filterDeck() {
   const hp = $('.help'); if (hp) hp.hidden = !!q; const e = $('#nohit'); if (e) { e.hidden = hits > 0 || !!S.found; e.textContent = q ? `Not in your cards yet. Press Add to look up “${S.q.trim()}”.` : k === 'Due' ? 'Nothing is due today.' : 'No cards of this kind yet.'; }
 }
 function backupAge() { try { const t = +(localStorage.germanlabBackup || localStorage.germanlabStart || (localStorage.germanlabStart = Date.now())); return Math.floor((Date.now() - t) / 864e5); } catch (e) { return 0; } }
+const picPrompt = slot => { const c = card(), i = (c.idioms || [])[S.idi]; if (I18n.on()) { const look = 'Freundliche, flache Illustration, eine klare Szene, wenige Gegenstände, schlichter heller Hintergrund, Querformat. Kein Text und keine Buchstaben im Bild.'; return slot === 'lit' ? `Zeichne genau das, was die Wörter der Redewendung „${i.text}“ sagen, ganz wörtlich. ${look}` : slot === 'real' ? `Zeichne, was die Redewendung „${i.text}“ wirklich bedeutet${i.mean ? `: ${i.mean}` : ''}. Zeig die Situation, nicht die wörtlichen Dinge. ${look}` : `Zeichne ein Bild, das die Bedeutung von „${c.article ? c.article + ' ' : ''}${c.word}“ zeigt${deOf(c) ? ` (${deOf(c)})` : ''}.${c.sent ? ` Es soll zu meinem Satz passen: „${c.sent}“` : ''} ${look}`; }
+  const look = 'Friendly flat illustration, one clear scene, few objects, plain light background, landscape format. No text or letters in the picture.', w = `${c.article ? c.article + ' ' : ''}${c.word}`, en = (c.en || []).join(', ');
+  return slot === 'lit' ? `Draw exactly what the words of the German idiom "${i.text}" say, taken literally. ${look}` : slot === 'real' ? `Draw what the German idiom "${i.text}" really means${i.mean ? `: ${i.mean}` : ''}. Show the situation, not the literal words. ${look}` : `Draw a picture that shows the meaning of the German ${c.pos === 'phrase' ? 'phrase' : 'word'} "${w}"${en ? ` (${en})` : ''}.${c.sent ? ` It should fit my sentence: "${c.sent}"` : ''} ${look}`; };
+async function ownPicture(f) { if (!f || !S.pick) return; try { const src = await shrink(f), c = card(); slotSet(c, S.pick.slot, {src}); S.pick = null; save(c); render(); } catch (x) { toast('This picture could not be read. Try a JPG or PNG.'); } }
 function picker(slot) {
   const p = S.pick; if (!p || p.slot !== slot) return '';
   return `<div class="panel"><div class="in stack"><form class="line" data-f="photos"><input id="photos" aria-label="Search free photos" value="${esc(p.q)}"><button>Search free photos</button></form>
   ${p.busy ? '<p>Searching Wikimedia Commons…</p>' : p.list.length ? `<div class="results">${p.list.map((x, i) => `<button type="button" data-a="usepic" data-v="${i}" title="${esc(x.name)}"><img src="${esc(x.src)}" alt="${esc(x.name)}" loading="lazy"></button>`).join('')}</div>` : '<p>No photos found. Try a more general word, in English too.</p>'}
-  <div class="row"><button type="button" data-a="upload">Use my own picture</button>${p.has ? '<button type="button" class="quiet" data-a="nopic">Remove picture</button>' : ''}<button type="button" class="quiet" data-a="closepick">Close</button></div></div></div>`;
+  <div class="row"><button type="button" data-a="upload">Use my own picture</button>${p.has ? '<button type="button" class="quiet" data-a="nopic">Remove picture</button>' : ''}<button type="button" class="quiet" data-a="closepick">Close</button></div>
+  <details><summary>Make one with an image AI</summary><div class="stack"><p>Copy this into ChatGPT, Gemini or any AI that makes pictures.</p><textarea id="picprompt" readonly rows="4">${esc(picPrompt(slot))}</textarea><div><button type="button" data-a="copypic">Copy</button></div><p>Then copy the finished picture and press Ctrl+V (⌘V on a Mac) here, or save it and choose <b>Use my own picture</b>.</p></div></details></div></div>`;
 }
 const tapHint = '<p class="small soft">Tap any word to look it up.</p>';
 const exText = e => typeof e === 'string' ? e : e.t;
@@ -296,7 +313,7 @@ function phraseView(c) {
   <div class="row"><button type="button" class="main" data-a="hear">Listen</button><button type="button" data-a="slow">Slowly</button><span id="rec" class="row">${recView()}</span></div>
   <div><label class="small soft" for="sent">Your sentence</label><textarea id="sent" class="mine" data-k="sent" lang="de" rows="1" placeholder="When would you say it?">${esc(c.sent)}</textarea></div><div><div class="row"><button type="button" data-a="grammar">Check my grammar</button><button type="button" class="quiet" data-a="saysent">Hear my sentence</button></div>${gram()}</div></div></div></section>${picker('card')}${aiNote(c)}
   <section class="sec" id="s-use"><div class="in cols"><div class="stack"><h2>In use</h2>${tapHint}${e.length ? exList(c) : '<p class="soft">No example yet.</p>'}</div>
-  <div class="stack"><h2>Said plainly</h2><textarea data-k="plain0" lang="de" rows="1" aria-label="The same thing in plain German" placeholder="The same thing in simple German">${esc((c.means || [])[0])}</textarea><label class="small soft" for="en0">In English</label><textarea id="en0" data-k="en0" rows="1">${esc((c.en || [])[0])}</textarea></div></div></section>${extras(c)}</article>`;
+  <div class="stack"><h2>Said plainly</h2><textarea data-k="plain0" lang="de" rows="1" aria-label="The same thing in plain German" placeholder="The same thing in simple German">${esc((c.means || [])[0])}</textarea>${I18n.on() ? '' : `<label class="small soft" for="en0">In English</label><textarea id="en0" data-k="en0" rows="1">${esc((c.en || [])[0])}</textarea>`}</div></div></section>${extras(c)}</article>`;
 }
 function wordView(c) {
   if (c.pos === 'phrase') return phraseView(c);
@@ -516,7 +533,7 @@ function question(c) {
   const ord = orderQ(lines, c); if (ord) T.push(ord);
   if (c.pic || (c.en && c.en.length)) T.push({pic: c.pic, ask: said || 'Which word is this?', hint: 'Type the German word', ans: c.word});
   if (c.forms && c.forms['Präteritum']) T.push({ask: `Gestern: ich ____`, hint: `${c.word}, Präteritum`, ans: c.forms['Präteritum'][0], de: 1});
-  if (c.forms && c.forms.Perfekt) T.push({ask: 'Heute: sie (she) ____', hint: `${c.word}, Perfekt (two words)`, ans: c.forms.Perfekt[2], de: 1});
+  if (c.forms && c.forms.Perfekt) T.push({ask: `Heute: sie ${I18n.on() ? '(eine Person)' : '(she)'} ____`, hint: `${c.word}, Perfekt (two words)`, ans: c.forms.Perfekt[2], de: 1});
   if (c.audio) T.push({ear: 1, ask: 'Listen, then type what you hear', hint: 'Recording from Wiktionary', ans: c.word});
   const id = (c.idioms || []).find(i => i.loaded && i.mean);
   if (id) { const o = cards.flatMap(k => k.idioms || []).filter(i => i.loaded && i.mean && i.text !== id.text).map(i => cut(i.mean)); T.push({ask: `„${id.text}“`, hint: 'What does it mean?', ans: cut(id.mean), opts: [...new Set([...o, ...FALL])].slice(0, 2).concat(cut(id.mean)).sort(), de: 1}); }
@@ -546,7 +563,7 @@ function answer(v, skip) {
 // How many cards you answered on each day
 const days = () => { try { return JSON.parse(localStorage.germanlabDays || '{}'); } catch (e) { return {}; } };
 function countDay() { const d = days(), t = today(); d[t] = (d[t] || 0) + 1; for (const k in d) if (k < t - 60) delete d[k]; try { localStorage.germanlabDays = JSON.stringify(d); } catch (e) {} }
-function week() { const d = days(), t = today(), l = [6, 5, 4, 3, 2, 1, 0].map(n => ({n: d[t - n] || 0, day: new Date(Date.now() - n * 864e5).toLocaleDateString('en', {weekday: 'short'})})), max = Math.max(...l.map(x => x.n)); return max ? `<div class="week" role="img" aria-label="Answers in the last seven days: ${l.map(x => x.day + ' ' + x.n).join(', ')}">${l.map(x => `<div><b>${x.n || ''}</b><i style="height:${Math.max(4, x.n / max * 64)}px"></i><span>${x.day}</span></div>`).join('')}</div>` : ''; }
+function week() { const d = days(), t = today(), l = [6, 5, 4, 3, 2, 1, 0].map(n => ({n: d[t - n] || 0, day: new Date(Date.now() - n * 864e5).toLocaleDateString(I18n.on() ? 'de' : 'en', {weekday: 'short'})})), max = Math.max(...l.map(x => x.n)); return max ? `<div class="week" role="img" aria-label="Answers in the last seven days: ${l.map(x => x.day + ' ' + x.n).join(', ')}">${l.map(x => `<div><b>${x.n || ''}</b><i style="height:${Math.max(4, x.n / max * 64)}px"></i><span>${x.day}</span></div>`).join('')}</div>` : ''; }
 function pass(c) { R.done++; if (!R.missed.has(c.id) && isDue(c)) { c.box = Math.min((c.box || 0) + 1, WAIT.length - 1); c.due = today() + WAIT[c.box]; } }
 // "I was right": puts the card back as it was and counts the answer
 function overrule() { const u = R.undo, c = R.last; if (!u || !R.said || R.said.ok) return; Object.assign(c, {box: u.box, due: u.due, reps: (u.reps || 0) + 1, miss: u.miss}); if (!u.missed) R.missed.delete(c.id); R.ids.splice(R.ids.lastIndexOf(c.id), 1); R.said = {...R.said, ok: true, spelled: true, mine: true}; pass(c); save(c, 'rev'); render(); const n = $('[data-a=revnext]'); if (n) n.focus(); }
@@ -570,7 +587,10 @@ function reviewView() {
 /* ---------- backup ---------- */
 const dump = () => JSON.stringify({app: 'germanlab', version: 2, days: days(), known: [...known].join('|'), ear: JSON.parse(mem('Ear') || '{}'), lessons: JSON.parse(mem('Lessons') || '{}'), plan: JSON.parse(mem('LessonPlan') || '{}'), levels: JSON.parse(mem('Levels') || '{}'), level: mem('Level') ? Importer.level() : '', cards});
 const stamp = () => `merkwuerdig-${new Date().toLocaleDateString('sv')}`;
+const again3 = () => { if (!/TEXTAREA|INPUT/.test(document.activeElement.tagName) && S.view !== 'review' && S.view !== 'learn') { const y = scrollY; render(); scrollTo(0, y); } };
 const saved = () => { mem('Backup', Date.now()); if (HUB() || S.view === 'settings') render(); };
+// The same words as a table for Excel, LibreOffice or Anki. A leading = + - or @ would be run as a formula, so it gets a quote.
+const csv = () => { const cell = x => { x = String(x || '').replace(/\s+/g, ' ').trim(); if (/^[=+\-@]/.test(x)) x = "'" + x; return /[",;]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; }; return '\ufeff' + [['Article', 'German', 'Plural', 'English', 'Explanation', 'Your sentence', 'Note', 'Next review'], ...cards.map(c => [c.article, c.word, c.plural || ((c.cases || [])[0] || [])[2], (c.en || []).join(', '), (c.means || [])[0], c.sent, c.note, isNew(c) ? 'new' : new Date(c.due * 864e5).toISOString().slice(0, 10)])].map(r => r.map(cell).join(',')).join('\r\n') + '\r\n'; };
 function backup() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([dump()], {type: 'application/json'})); a.download = stamp() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); toast(`Saved a backup of ${cards.length} cards to your downloads.`); saved(); }
 // Phones can hand the file straight to a messenger, mail or AirDrop. Browsers only allow plain text files here.
 const shareFile = () => new File([dump()], stamp() + '.txt', {type: 'text/plain'});
@@ -584,6 +604,10 @@ function merge(a, b) {
 }
 async function restore(file) {
   let j; try { j = JSON.parse(await file.text()); if (j.app !== 'germanlab' || !Array.isArray(j.cards)) throw 0; } catch (e) { return toast('This is not a Merkwürdig backup file.'); }
+  const {n, u, k} = await absorb(j); render(); toast(k ? `${n} new, ${u} brought up to date, ${num(k)} more known words.` : n || u ? `${n} new, ${u} brought up to date.` : 'Nothing new in this file. You already have the latest.');
+}
+// Adds what a backup or the folder holds to what is here. The newer half of each card wins.
+async function absorb(j) {
   const arr = x => Array.isArray(x) ? x : [], good = j.cards.filter(c => c && typeof c.id === 'string' && typeof c.word === 'string'); let n = 0, u = 0;
   for (const c of good) {
     for (const k of ['en', 'means', 'examples', 'idioms', 'links', 'family', 'pictures']) c[k] = arr(c[k]); if (!['der', 'die', 'das'].includes(c.article)) c.article = ''; if (!Number.isFinite(c.due)) c.due = today();
@@ -594,7 +618,7 @@ async function restore(file) {
   if (j.lessons && typeof j.lessons === 'object') { const d = Learn.done(); for (const l of LESSONS) if (+j.lessons[l.id] > 0) d[l.id] = Math.max(d[l.id] || 0, +j.lessons[l.id]); mem('Lessons', JSON.stringify(d)); }
   if (j.plan && typeof j.plan === 'object') Learn.mergePlan(j.plan);
   if (j.levels && typeof j.levels === 'object') { const d = Learn.passed(); for (const l of Learn.CEFR) if (/^\d{4}-\d\d-\d\d$/.test(j.levels[l])) d[l] = d[l] || j.levels[l]; mem('Levels', JSON.stringify(d)); } if (!mem('Level') && Learn.CEFR.includes(j.level)) setLevel(j.level);
-  cards.sort((a, b) => (b.added || 0) - (a.added || 0)); render(); toast(known.size > k0 ? `${n} new, ${u} brought up to date, ${num(known.size - k0)} more known words.` : n || u ? `${n} new, ${u} brought up to date.` : 'Nothing new in this file. You already have the latest.');
+  cards.sort((a, b) => (b.added || 0) - (a.added || 0)); return {n, u, k: known.size - k0};
 }
 
 /* ---------- events ---------- */
@@ -608,7 +632,7 @@ const act = {
   usepic: async v => { const c = card(), p = S.pick, x = p.list[v]; toast('Saving the picture…'); slotSet(c, p.slot, await keep(x)); S.pick = null; save(c); render(); toast('Picture added.'); },
   nopic: () => { const c = card(), slotEmpty = S.pick.slot === 'card'; slotSet(c, S.pick.slot, null); S.pick = null; if (slotEmpty) c.nopic = true; save(c); render(); },
   unlink: v => { const c = card(); c.links.splice(v, 1); save(c); render(); },
-  copyprompt: async () => { const t = $('#prompt'); try { await navigator.clipboard.writeText(t.value); toast('Copied.'); } catch (e) { t.select(); toast('Press Ctrl+C to copy.'); } },
+  copypic: async () => { const t = $('#picprompt'); try { await navigator.clipboard.writeText(t.value); } catch (e) { t.select(); document.execCommand('copy'); } toast('Copied. Paste it into your image AI.'); }, copyprompt: async () => { const t = $('#prompt'); try { await navigator.clipboard.writeText(t.value); toast('Copied.'); } catch (e) { t.select(); toast('Press Ctrl+C to copy.'); } },
   grammar: async () => { const c = card(), t = (c.sent || '').trim(); if (!t) return toast('Write your sentence first.'); const mine = S.gram = {busy: true, text: c.sent}; render(); try { mine.list = await checkGrammar(c.sent); mine.busy = false; } catch (e) { if (S.gram === mine) S.gram = null; toast(e.message === 'busy' ? 'The checker is busy. Try again in a minute.' : 'Could not reach the grammar checker.'); } if (S.view === 'word' && card() === c) render(); },
   fix: v => { const [i, n] = v.split(':'), c = card(), m = S.gram.list[i]; if (c.sent !== S.gram.text) { S.gram = null; render(); return toast('The sentence changed. Check it again.'); } c.sent = c.sent.slice(0, m.at) + m.fix[n] + c.sent.slice(m.at + m.len); c.touched = true; save(c); act.grammar(); },
   checkex: async () => { const c = card(), ts = c.examples.map(exText), t = ts.join('\n\n'); S.busy = 'ex'; render(); try { const l = await checkGrammar(t), bad = {}; for (const m of l) { let i = 0, at = 0; while (i < ts.length - 1 && m.at >= at + ts[i].length + 2) { at += ts[i].length + 2; i++; } (bad[i] = bad[i] || []).push(m); } if (card() === c) S.exbad = bad; } catch (e) { toast(e.message === 'busy' ? 'The checker is busy. Try again in a minute.' : 'Could not reach the grammar checker.'); } S.busy = ''; render(); },
@@ -625,9 +649,11 @@ const act = {
   mute: () => { mem('Mute', muted() ? '0' : '1'); if (muted()) { audio.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); } render(); }, goon: () => { startReview(false); render(); }, moreNew: () => { bonus += 5; startReview(false); render(); }, level: v => { setLevel(v); if (S.view === 'settings') return render(); location.hash = '#base'; }, addset: addSet, addone: addOne, saybook: v => speak(v.replace(/ …|…/g, ''), .95), send, revhear: () => hear(R.last, 1),
   key: v => { const i = $('#ans'); i.setRangeText(v, i.selectionStart, i.selectionEnd, 'end'); i.focus(); }
 };
-Object.assign(act, Bench.act, Importer.act, Trainer.act, Learn.act, baseAct, {explain: v => { mem('Explain', v); Learn.lang(); render(); }, homelearn: v => { const w = Base.all()[+v]; addBase([w]); toast(`Added „${w.word}“.`); render(); const i = $('#find'); if (i) { i.focus(); hint(); } }}, {checked: () => { const c = card(); delete c.ai; c.examples = (c.examples || []).map(exText); save(c); render(); toast('Marked as checked.'); }});
+Object.assign(act, Bench.act, Importer.act, Trainer.act, Learn.act, Folder.act, Home.act, baseAct, {ui: v => { if ((v === 'de') !== I18n.on()) I18n.set(v); }, explain: v => { mem('Explain', v); Learn.lang(); render(); }, homelearn: v => { const w = Base.all()[+v]; addBase([w]); toast(`Added „${w.word}“.`); render(); const i = $('#find'); if (i) { i.focus(); hint(); } }}, {checked: () => { const c = card(); delete c.ai; c.examples = (c.examples || []).map(exText); save(c); render(); toast('Marked as checked.'); }});
 Importer.start({cards: () => cards, today, toast, words, build, lookup: Wikt.lookup, phrase: newPhrase, many: addMany, dueToday: () => 0, add: async c => { cards.unshift(c); await save(c); }, redraw: () => S.view === 'import' && render()});
 Trainer.start(() => S.view === 'sounds' && render(), {toast, speak: w => speak(w, .9)});
+const newHere = () => starterOnly() && !mem('Help');
+Home.start({drawn, esc, scene: s => Compose.svg(s, ''), redraw: () => S.view === 'home' && render(), fresh: newHere, install: () => !!S.install}); Home.first = newHere;
 Learn.start({mem, today, level: Importer.level, setLevel, NAMES: Object.fromEntries(LEVELS), drawn, crumb, trans, glossH, explain, scene: s => Compose.svg(s, ''), redraw: () => S.view === 'learn' && render(), count: countDay,
   german: w => explain() === 'en' ? '' : w.phrase ? w.plain : without(w, deOf(w)), fetchDefs: l => new Promise(ok => { needDefs(l, ok); setTimeout(() => l.every(w => defs.has(keyOf(w))) && ok(), 80); }),
   addWords: l => addBase(l), addPhrases: l => addBook(l, -1), skipTo: (lv, miss) => { const have = cardKeys(), not = new Set(miss.map(w => w.key)), l = Base.all().slice(0, Base.BANDS[Learn.CEFR.indexOf(lv)][1]).filter(w => !have.has(w.key) && !not.has(w.key) && !known.has(w.key)); l.forEach(w => known.add(w.key)); saveKnown(); toast(`${num(l.length)} words marked as known.`, () => { l.forEach(w => known.delete(w.key)); saveKnown(); render(); }); }});
@@ -646,17 +672,19 @@ document.addEventListener('submit', e => {
   if (f === 'link') { const u = $('#link').value.trim(), c = card(); if (!web(u)) return toast('Paste the full link, starting with https://'); (c.links = c.links || []).push(u); save(c); render(); }
 });
 document.addEventListener('change', e => { if (e.target.id === 'newcards') { mem('New', e.target.value); render(); } });
-$('#file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f || !S.pick) return; try { const src = await shrink(f), c = card(); slotSet(c, S.pick.slot, {src}); S.pick = null; save(c); render(); } catch (x) { toast('This picture could not be read. Try a JPG or PNG.'); } };
+$('#file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; ownPicture(f); };
+document.addEventListener('paste', e => { const f = S.pick && S.view === 'word' && [...(e.clipboardData || {files: []}).files].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); ownPicture(f); } });
 $('#subs').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) Importer.readFile(f); };
 $('#restore').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); };
 
 const R0 = () => S.view === 'review';
 function render() {
   const f = document.activeElement, key = f && f.dataset && f.dataset.a ? `[data-a="${f.dataset.a}"][data-v="${CSS.escape(f.dataset.v || '')}"]` : f && f.id ? '#' + f.id : '';
-  app.innerHTML = S.view === 'word' && card() ? wordView(card()) : S.view === 'learn' ? Learn.view() : S.view === 'lab' ? Bench.view() : S.view === 'sounds' ? Trainer.view() : S.view === 'base' ? baseView() : S.view === 'sets' ? setsView() : S.view === 'import' ? Importer.view() : S.view === 'review' ? reviewView() : S.view === 'find' ? findView() : S.view === 'practise' ? practiseView() : S.view === 'words' ? wordsView() : S.view === 'settings' ? settingsView() : todayView();
+  app.innerHTML = S.view === 'word' && card() ? wordView(card()) : S.view === 'home' ? Home.view() : S.view === 'learn' ? Learn.view() : S.view === 'lab' ? Bench.view() : S.view === 'sounds' ? Trainer.view() : S.view === 'base' ? baseView() : S.view === 'sets' ? setsView() : S.view === 'import' ? Importer.view() : S.view === 'review' ? reviewView() : S.view === 'find' ? findView() : S.view === 'practise' ? practiseView() : S.view === 'words' ? wordsView() : S.view === 'settings' ? settingsView() : todayView();
   const tab = {word: 'words', sets: 'find', base: 'find', import: 'find', review: 'practise', sounds: 'practise', lab: 'practise', learn: S.tab}[S.view] || S.view;
   document.querySelectorAll('nav a, .gear').forEach(a => a.getAttribute('href') === '#' + tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  const h1 = app.querySelector('h1'); document.title = (h1 && S.view !== 'today' && !R0() ? h1.textContent.trim().replace(/\s+/g, ' ') + ' | ' : '') + 'Merkwürdig';
+  const h1 = app.querySelector('h1'); document.title = (h1 && !/^(today|home)$/.test(S.view) && !R0() ? I18n.t(h1.textContent.trim().replace(/\s+/g, ' ')) + ' | ' : '') + 'Merkwürdig';
+  if (I18n.on() && h1) setTimeout(() => { const h = app.querySelector('h1'); if (h && !/^(today|home|review)$/.test(S.view)) document.title = h.textContent.trim().replace(/\s+/g, ' ') + ' | Merkwürdig'; });
   $('#due').textContent = todo().length || '';
   if (S.view === 'word') showSound(S.snd, true); if (S.view === 'words') filterDeck();
   if (key && f !== document.body) { const n = app.querySelector(key); if (n) n.focus({preventScroll: true}); }
@@ -669,12 +697,13 @@ function route() {
   else if (/^(grammar|idioms|level)(=|$)/.test(h) && Learn.ok(...h.split('='))) { const [k, id = ''] = h.split('='); if (k === 'level' && id !== 'find' && !Learn.CEFR.includes(id)) { location.replace('#level=find'); return; } S.view = 'learn'; S.tab = k === 'level' ? 'find' : 'practise'; Learn.open(k, id); if (k === 'level') loadBase().then(() => S.view === 'learn' && render()); }
   else if (h === 'base' || h.startsWith('base=')) { const v = h.slice(5), sort = isBand(v); Object.assign(S, {view: 'base', sort: null, by: v}); loadBase().then(ok => { if (decodeURIComponent(location.hash.slice(1)) !== h || S.view !== 'base') return; if (ok && sort) sortBand(v); else render(); }); if (Base.all() && sort) return; }
   else if (h.startsWith('sets=') && bookList(h.slice(5))) { S.view = 'sets'; S.book = h.slice(5); }
+  else if (/^home(=|$)/.test(h) || (!h && Home.first())) { S.view = 'home'; render(); const at = h.slice(5) && $('#home-' + CSS.escape(h.slice(5))); if (at) at.scrollIntoView(); else scrollTo(0, 0); return; }
   else { S.book = ''; S.view = ['lab', 'review', 'import', 'sets', 'find', 'practise', 'words', 'settings'].includes(h) ? h : 'today'; if (h && h !== 'today') S.help = false; if (h === 'review') R = null; if (h === 'sets' && !Base.all()) loadBase().then(() => S.view === 'sets' && !S.book && render()); }
   render(); scrollTo(0, 0); if (S.view === 'word') leadPic(card());
 }
 // A message belongs to the page it appeared on
 addEventListener('hashchange', () => { if (Date.now() - toastAt > 700) $('#toast').classList.remove('on'); route(); });
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.install = e; if (S.view === 'settings' && document.activeElement.id !== 'find') render(); });
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.install = e; if (/^(settings|home)$/.test(S.view) && document.activeElement.id !== 'find') render(); });
 // A new version loads in the background. It starts when you say so, or the next time the app is opened.
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(reg => {
   const offer = w => { if (!w || !navigator.serviceWorker.controller) return; $('#update').hidden = false; $('#update button').onclick = () => { navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), {once: true}); w.postMessage('update'); }; };
@@ -699,6 +728,7 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigat
   for (const c of cards) { let ch = fillArt(c); const m = REWORD[(c.means || [])[0]]; if (m) { c.means[0] = m; const p = PHRASES.find(p => p.id === c.id); if (p) c.tone = p.tone; ch = true; } if (ch) save(c, 'quiet'); }
   // Text shared from another app, or a link ending in ?text=
   try { const q = new URLSearchParams(location.search), t = (q.get('text') || q.get('title') || '').replace(/https?:\/\/\S+/g, '').replace(/^[\s„“"”]+|[\s„“"”]+$/g, '').replace(/\s+/g, ' ').slice(0, 300); if (location.search) history.replaceState(null, '', location.pathname + (q.get('text') || q.get('title') ? '#find' : location.hash)); if (t) { if (t.split(' ').length > 3) S.asphrase = t; else S.q = t; } } catch (e) {}
-  route(); if (S.q) hint(); setTimeout(fillLater, 4000); if (!await Store.ready()) toast('This browser blocks storage here, so changes will not be kept.');
+  I18n.start();
+  route(); if (S.q) hint(); setTimeout(fillLater, 4000); Folder.start({dump, csv, absorb: async j => { const r = await absorb(j); if (r.n || r.u || r.k) again3(); }, toast, saved: () => { mem('Backup', Date.now()); if (S.view === 'settings') render(); }, redraw: () => ['today', 'settings', 'home'].includes(S.view) && render()}); if (!await Store.ready()) toast('This browser blocks storage here, so changes will not be kept.');
 })();
 })();
