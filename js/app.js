@@ -120,7 +120,7 @@ function settingsView() {
   const line = (name, about, ctl) => `<li><div><b>${name}</b><span class="soft">${about}</span></div><div class="row">${ctl}</div></li>`, bk = backupAge();
   return `<div class="in page"><h1>Settings</h1><section class="stack"><h2>Learning</h2><ul class="setlist">
   ${line('My level', 'Decides which words and lessons you see first. <a href="#level=find">Find my level</a>', '')}<li class="wide">${levelRow()}</li>
-  ${line('Explain words in', 'With German you see the meaning from the German Wiktionary or a plain German sentence. English fills in where there is none.', explainRow())}
+  ${line('Explain words in', 'With German or Both, meanings and grammar lessons are in German. English fills in where there is no German meaning.', explainRow())}
   ${line('New cards a day', 'More are waiting until tomorrow, so reviews stay short.', `<select id="newcards" aria-label="New cards a day">${[5, 10, 20, 50].map(x => `<option ${x === +(mem('New') || 10) ? 'selected' : ''}>${x}</option>`).join('')}</select>`)}
   ${line('Say the word after each answer', 'Helps you connect spelling and sound.', `<button type="button" data-a="mute">${muted() ? 'Turn on' : 'Turn off'}</button>`)}</ul></section>
   <section class="stack"><h2>Your cards</h2><p class="soft">They live only in this browser. There is no account, and nobody else can see them.</p><ul class="setlist">
@@ -621,7 +621,7 @@ const act = {
   mute: () => { mem('Mute', muted() ? '0' : '1'); if (muted()) { audio.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); } render(); }, goon: () => { startReview(false); render(); }, moreNew: () => { bonus += 5; startReview(false); render(); }, level: v => { setLevel(v); if (S.view === 'settings') return render(); location.hash = '#base'; }, addset: addSet, addone: addOne, saybook: v => speak(v.replace(/ …|…/g, ''), .95), send, revhear: () => hear(R.last, 1),
   key: v => { const i = $('#ans'); i.setRangeText(v, i.selectionStart, i.selectionEnd, 'end'); i.focus(); }
 };
-Object.assign(act, Bench.act, Importer.act, Trainer.act, Learn.act, baseAct, {explain: v => { mem('Explain', v); render(); }, homelearn: v => { const w = Base.all()[+v]; addBase([w]); toast(`Added „${w.word}“.`); render(); const i = $('#find'); if (i) { i.focus(); hint(); } }}, {checked: () => { const c = card(); delete c.ai; c.examples = (c.examples || []).map(exText); save(c); render(); toast('Marked as checked.'); }});
+Object.assign(act, Bench.act, Importer.act, Trainer.act, Learn.act, baseAct, {explain: v => { mem('Explain', v); Learn.lang(); render(); }, homelearn: v => { const w = Base.all()[+v]; addBase([w]); toast(`Added „${w.word}“.`); render(); const i = $('#find'); if (i) { i.focus(); hint(); } }}, {checked: () => { const c = card(); delete c.ai; c.examples = (c.examples || []).map(exText); save(c); render(); toast('Marked as checked.'); }});
 Importer.start({cards: () => cards, today, toast, words, build, lookup: Wikt.lookup, phrase: newPhrase, many: addMany, dueToday: () => 0, add: async c => { cards.unshift(c); await save(c); }, redraw: () => S.view === 'import' && render()});
 Trainer.start(() => S.view === 'sounds' && render(), {toast, speak: w => speak(w, .9)});
 Learn.start({mem, level: Importer.level, setLevel, NAMES: Object.fromEntries(LEVELS), drawn, crumb, trans, glossH, explain, scene: s => Compose.svg(s, ''), redraw: () => S.view === 'learn' && render(), count: countDay,

@@ -527,4 +527,16 @@ for (const raw of TEXT.split('\n')) {
   else if (k === '~') { const w = p[0].split(' / '); c.tasks.push({order: w, q: p[1], right: w.join(' '), why: p[2]}); }
 }
 window.LESSONS = L;
+// Lays the German texts over a copy of each lesson, line by line
+const D = window.LESSONS_DE; let de, n;
+const bad = m => { throw new Error('lessons-de: ' + (de && de.id) + ' ' + m); }, take = (k, l) => l[n[k] = (n[k] === undefined ? 0 : n[k] + 1)] || bad(k);
+const close = () => { if (de) for (const [k, l] of Object.entries(de.flat)) if ((n[k] === undefined ? 0 : n[k] + 1) !== l.length) bad(`${k} ${n[k] + 1} of ${l.length}`); };
+if (D) { for (const raw of D.split('\n')) {
+  if (!raw.trim()) continue; const k = raw[0], p = raw.slice(k === '@' ? 1 : 2).split('|').map(x => x.trim());
+  if (k === '@') { close(); const l = L.find(x => x.id === p[0]); if (!l) throw new Error('lessons-de: ' + p[0]); de = l.de = {...l, de: null, name: p[1], about: p[2], german: true, body: l.body.map(b => ({...b, rows: b.rows && b.rows.map(r => [...r]), list: b.list && b.list.map(e => ({...e}))})), tasks: l.tasks.map(t => ({...t}))}; n = {};
+    const of = t => de.body.filter(b => b.t === t); de.flat = {'>': of('p'), '!': of('feel'), '#': of('table').flatMap(b => b.rows), '=': of('ex').flatMap(b => b.list), '?': de.tasks.filter(t => t.opts), '~': de.tasks.filter(t => t.order)}; continue; }
+  const x = take(k, de.flat[k]);
+  if (k === '>' || k === '!') x.text = p[0]; else if (k === '#') { if (p[0] !== '-') x.splice(0, x.length, ...p[0].split(';').map(c => c.trim())); } else if (k === '=') x.note = p[0];
+  else if (k === '~') { x.why = p[0]; x.q = 'Bilde einen Satz'; } else if (p.length === 1) x.why = p[0]; else if (p.length === 5) Object.assign(x, {q: p[0], right: p[1], opts: p.slice(1, 4), why: p[4]}); else bad('question ' + p[0]);
+} close(); }
 })();

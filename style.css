@@ -242,3 +242,4 @@ nav svg{display:none;width:24px;height:24px;fill:none;stroke:currentColor;stroke
 .idm{all:unset;cursor:pointer;display:grid;gap:3px;align-content:start}.idm b{font-size:19px;margin-top:8px;line-height:1.25}.idm:focus-visible{outline:3px solid var(--der);outline-offset:4px;border-radius:16px}.idm .pic{display:block}
 #basefind{max-width:560px}
 @media(max-width:700px){.cefr>*{padding:8px 10px}.cefr span{font-size:13px}}
+.gram th,.gram td{overflow-wrap:normal;word-break:normal;hyphens:manual}.less [data-a=lessonlang]{padding-left:0}@media(max-width:700px){.gram th,.gram td{font-size:16px;padding-right:14px}}
