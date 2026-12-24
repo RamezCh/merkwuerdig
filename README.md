@@ -105,3 +105,7 @@ Under Settings > Pages, set the source to "GitHub Actions". Then only versions t
 `js/trainer.js` is the page, `js/pairs.js` the word pairs and links to their recordings on Wikimedia Commons (mostly CC BY-SA, see each file there), `js/base.js` and `js/base/` the word base.
 
 **Licence of the data:** the files in `js/base/` are CC BY-SA 4.0, see [js/base/README.md](js/base/README.md). Everything else is under the app’s licence.
+
+## Where the mouth drawings come from
+
+The anatomy and the tongue shapes follow tracings of MRI scans of German speech, chiefly [Birkholz 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3628899), who shows aː, iː, uː and yː and the consonants b, d and g. The other sounds are placed between these after descriptions of Standard German. All are drawn by eye, simplified and not checked by a phonetician. People also differ.

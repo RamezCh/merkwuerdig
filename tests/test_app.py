@@ -11,7 +11,7 @@ PAGES = ['home', 'today', 'find', 'base=B1', 'base=2m', 'sets', 'sets=supermarkt
 
 def test_first_visit(open_app):
     g = open_app('')
-    assert g.locator('.home').count(), 'newcomers start on the home page'
+    assert g.locator('.home').count(), 'the bare address opens the home page'
     g.click('.hhero a.main')
     g.click('[data-a=level][data-v=B2]')
     g.wait_for_selector('.lvl')
@@ -147,3 +147,17 @@ def test_works_without_internet(open_app):
     g.reload()
     visit(g, '#base=2m')
     g.wait_for_selector('.wchip')
+
+
+def test_home_page_on_a_phone(open_app):
+    g = open_app('', phone=True)
+    g.tap('.hhero a[href="#home=computer"]')
+    g.wait_for_selector('#home-computer[open] .hbody')
+    for k in ('folder', 'ai'):
+        g.tap(f'#home-{k} > summary')
+        assert g.is_visible(f'#home-{k} .hbody')
+    assert g.evaluate('document.documentElement.scrollWidth') <= 375
+    g.tap('.hidiom')
+    assert g.locator('.hmore > details[open]').count() == 3, 'panels stay open when the page is drawn again'
+    g.tap('.hhero .main')
+    g.wait_for_selector('.welcome')
