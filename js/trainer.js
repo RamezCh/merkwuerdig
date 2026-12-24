@@ -62,7 +62,7 @@ const facts = p => `<dl class="facts"><dt>Lips</dt><dd>${esc(p.lips)}</dd><dt>Vo
 const ear = () => mem('Ear') || {}, score = id => { const e = ear()[id]; return e && e[1] ? Math.round(e[0] / e[1] * 100) : null; };
 function home() {
   const tile = k => `<a class="snd" href="#sounds=${encodeURIComponent(k)}"><b class="ipa">${k}</b><span>${NAME[k][0]}</span><span class="soft" lang="de">${NAME[k][1]}</span></a>`, weak = PAIRS.some(p => score(p[0]) !== null);
-  return `<div class="in imp"><div><h1>Sounds</h1><p class="soft">One sound can change the word: <span lang="de">Kirche</span> is a church, <span lang="de">Kirsche</span> is a cherry. Train your ear first, then your mouth.</p></div>
+  return `<div class="in imp"><div><a class="crumb" href="#practise">Practise</a><h1>Pronunciation</h1><p class="lead">One sound can change the word: <span lang="de">Kirche</span> is a church, <span lang="de">Kirsche</span> is a cherry. Train your ear first, then your mouth.</p></div>
   <section class="stack"><div class="parthead"><div><h2>Word pairs</h2><p class="soft small">Real words, one sound apart, spoken by native speakers.</p></div><button type="button" class="main" data-a="earmix">${weak ? 'Practise my weak pairs' : 'Start the listening challenge'}</button></div>
   <div class="contrasts">${PAIRS.map(p => { const s = score(p[0]); return `<a href="#sounds=~${encodeURIComponent(p[0])}"><b>${p[3]}</b><span class="soft" lang="de">${p[5][0].join(' · ')}</span>${s === null ? '' : `<span class="small ${s >= 85 ? 'okc' : ''}">${s}% heard right</span>`}</a>`; }).join('')}</div></section>
   <section class="stack"><h2>Single sounds</h2><p class="soft">Hear a sound on its own, see the mouth, record yourself and see what to change.</p>${calView()}
@@ -82,7 +82,7 @@ function result(k) {
 }
 function soundPage(k) {
   const p = Mouth.all[k], [name, ex] = NAME[k], rel = PAIRS.filter(q => [q[1], q[2]].includes(k));
-  return `<div class="in imp"><div><a class="soft" href="#sounds">All sounds</a><h1><span class="ipa">${k}</span> <span class="soft">${name}</span></h1><p>As in <b lang="de">${ex}</b></p></div>
+  return `<div class="in imp"><div><a class="crumb" href="#sounds">Pronunciation</a><h1><span class="ipa">${k}</span> <span class="soft">${name}</span></h1><p>As in <b lang="de">${ex}</b></p></div>
   <div class="row">${T.cal ? '' : recBtn('sayit', T.res && T.res.k === k ? 'Record again' : 'Record yourself', 1800)}<button type="button" data-a="refplay" data-v="${k}">Hear the sound</button><button type="button" data-a="exword" data-v="${ex}">Hear „${ex}“</button></div>
   ${T.cal ? calView() : VOW.includes(k) && !mem('Voice') ? `<div class="note est"><p><b>Set up your voice first.</b> Three vowels, ten seconds. Without it, the result for vowels is only a rough guess.</p><button type="button" class="main" data-a="calstart">Set up my voice</button></div>` : ''}${result(k)}
   <section class="stack"><h2>How to make it</h2><div class="twoup"><div>${mouths(p.pose, p.at, 'Target, from the side and from the front')}</div><div class="stack"><p style="font-size:19px">${esc(p.tip)}</p>${facts(p)}${STOP.includes(k) ? '<p class="small soft">This sound is too short to measure well, so compare it by ear.</p>' : ''}</div></div></section>
@@ -93,7 +93,7 @@ const wcard = (w, id) => { const [a, en, ipa, h] = PAIRWORDS[w], art = {r: 'der'
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 function pairPage(id) {
   const [, a, b, title, note, l] = pairOf(id), side = k => { const m = MAIN[k] || k, p = Mouth.all[m]; return `<div class="stack"><h3><span class="ipa" style="font-size:26px">${k}</span>${MAIN[k] ? ` <span class="soft small">starts like this</span>` : ''}</h3>${mouths(p.pose, p.at)}${NAME[k] ? `<a href="#sounds=${encodeURIComponent(k)}">Practise ${k} on its own</a>` : ''}</div>`; };
-  return `<div class="in imp"><div><a class="soft" href="#sounds">All sounds</a><h1>${title}</h1><p style="font-size:20px">${esc(note)}</p></div><div class="row"><button type="button" class="main" data-a="earstart" data-v="${esc(id)}">Can you hear it?</button>${score(id) === null ? '' : `<span class="soft">${score(id)}% heard right so far</span>`}</div>
+  return `<div class="in imp"><div><a class="crumb" href="#sounds">Pronunciation</a><h1>${title}</h1><p style="font-size:20px">${esc(note)}</p></div><div class="row"><button type="button" class="main" data-a="earstart" data-v="${esc(id)}">Can you hear it?</button>${score(id) === null ? '' : `<span class="soft">${score(id)}% heard right so far</span>`}</div>
   <div class="twoup">${side(a)}${side(b)}</div>
   <section class="stack"><h2>Say both</h2><p class="soft">Tap a word to hear it, then record yourself.${SR ? ' The browser check uses your browser’s speech service, which may send the sound to its maker.' : ''}</p><ul class="pairlist">${l.map(([x, y]) => `<li>${wcard(x, id)}${wcard(y, id)}</li>`).join('')}</ul></section></div>`;
 }
@@ -118,10 +118,10 @@ const act = {
   calstart: () => { T.cal = {i: 0, got: {}}; redraw(); const e = $('.calib'); if (e) e.scrollIntoView({block: 'center'}); }, calstop: () => { T.cal = null; redraw(); },
   calrec: async () => { const c = T.cal, k = CAL[c.i], m = await record(1800); if (!T.cal || !m) return redraw(); if (m.quiet || m.voiced < .35 || !m.F1) { c.msg = 'That was too quiet or too short. Hold the vowel for a full second.'; return redraw(); } c.got[k] = [m.F1, m.F2]; c.f0 = (c.f0 || []).concat(m.f0); c.msg = ''; if (++c.i < 3) return redraw();
     const g = {...c.got, f0: c.f0.sort((a, b) => a - b)[1]}; if (!Voice.okCal(g)) { T.cal = {i: 0, got: {}, msg: 'These three were too close together. Try again with clear, different vowels: ie, ah, oo.'}; return redraw(); } mem('Voice', g); T.cal = null; api.toast('Your voice is set up.'); redraw(); },
-  earmix: () => start(''), earstart: start, earend: () => { T.game = null; redraw(); }, earplay: () => { const q = T.game.q[T.game.i]; if (q) word(q.w); },
+  earmix: () => start(''), earstart: start, earend: () => { if (T.solo) { location.hash = '#practise'; return; } T.game = null; redraw(); }, earplay: () => { const q = T.game.q[T.game.i]; if (q) word(q.w); },
   earpick: w => { const g = T.game, q = g.q[g.i]; if (g.said) return; g.said = w; const e = ear(), s = e[q.k] || [0, 0], ok = w === q.w; if (ok) g.right++; else if (!g.miss.includes(q.p)) g.miss.push(q.p); e[q.k] = s[1] >= 30 ? [s[0] * .9 + ok, s[1] * .9 + 1] : [s[0] + ok, s[1] + 1]; mem('Ear', e); redraw(); const n = $('[data-a=earnext]'); if (n) n.focus(); },
   earnext: () => { const g = T.game; g.said = ''; g.i++; redraw(); if (g.q[g.i]) word(g.q[g.i].w); }
 };
-const open = at => { if (busy) { busy.cancel = true; busy.stop(); } audio.pause(); if (T.mine) URL.revokeObjectURL(T.mine); T = {at}; };
+const open = at => { if (busy) { busy.cancel = true; busy.stop(); } audio.pause(); if (T.mine) URL.revokeObjectURL(T.mine); T = {at}; if (at === '!') { T.solo = 1; start(''); } };
 window.Trainer = {view, act, open, has: k => !!(NAME[k] && SOUNDFILES[k]), start: (r, a) => { redraw = r; api = a; }, keys: e => { const g = T.game; if (!g || !g.q[g.i] || g.said) return false; if (e.key === '1' || e.key === '2') { act.earpick(g.q[g.i].p[e.key - 1]); return true; } return false; }, _judge: judge};
 })();

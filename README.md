@@ -13,17 +13,26 @@ The online version can be installed as an app on a phone or computer and then op
 
 ## What it does
 
-- **Words:** type a German or English word and the card fills itself: article, forms, IPA, a human recording, meanings, examples, idioms and, where there is one, a photo. Blue is *der*, red is *die*, green is *das*.
-- **Word base:** the 20,000 most common German words with article, plural, meaning and sound, plus 247 words for living in Germany, Austria and Switzerland. A two-minute test estimates how many you know. Then sort twenty at a time: tap the ones you don’t know, and only those become cards.
-- **Sounds:** every German sound on its own, with a recording, the mouth from the side and the front, and tips. Record yourself and the app measures the sound: for vowels it shows where your tongue and lips probably were and what to change, for hissing sounds how dark or sharp they are and whether your voice was on. 165 word pairs that differ in one sound (Kirche and Kirsche) train your ear and your mouth.
+The app has four places:
+
+- **Today:** your review and a search box.
+- **Find words:** everyday situations, 20,000 words, or your own text.
+- **Practise:** review, listening challenge, pronunciation, word lab.
+- **My words:** all your cards.
+
+In detail:
+
+- **Look up a word:** type a German or English word and the card fills itself: article, forms, IPA, a human recording, meanings, examples, idioms and, where there is one, a photo. Blue is *der*, red is *die*, green is *das*.
+- **20,000 words:** the 20,000 most common German words with article, plural, meaning and sound, plus 247 words for living in Germany, Austria and Switzerland. A two-minute test estimates how many you know. Then sort twenty at a time: tap the ones you don’t know, and only those become cards.
+- **Pronunciation:** every German sound on its own, with a recording, the mouth from the side and the front, and tips. Record yourself and the app measures the sound: for vowels it shows where your tongue and lips probably were and what to change, for hissing sounds how dark or sharp they are and whether your voice was on. 165 word pairs that differ in one sound (Kirche and Kirsche) train your ear and your mouth.
 - **Everyday situations:** a phrasebook you can learn from. Twelve places (getting by, small talk, supermarket, out and about, offices and your flat, presentations, university and school, work, tech, doctor, working in medicine, gym), each with words, ready-made sentences and Redewendungen. Tap a line to hear it, add it to learn it. The search box finds these sentences too, in German or English. Eight sets of first words are there for beginners.
 - **Say it:** side and front view of the mouth for every sound, and the whole word in motion. Record yourself and compare; the recording never leaves your browser.
 - **Redewendungen:** what the words say next to what they mean, with your own pictures and a plain version.
 - **Phrases:** 30 to start with, each with plain German, tone and an example. Paste a list to add your own.
-- **Import with an AI:** open a subtitle file or paste lines, copy the ready-made request into Claude, ChatGPT or another assistant, and paste its answer back. The app finds the cards, shows a preview, checks single words against Wiktionary and draws the pictures the AI describes. No key needed.
+- **From your own text:** open a subtitle file or paste lines, copy the ready-made request into Claude, ChatGPT or another assistant, and paste its answer back. The app finds the cards, shows a preview, checks single words against Wiktionary and draws the pictures the AI describes. No key needed.
 - **Word lab:** drag beginnings and endings onto words and watch the result. Missions, free play and a table of what you have discovered. Unknown mixes can be checked in Wiktionary. Plus two drag games: where a prefix goes in a sentence, and der/die/das.
 - **Tap to look up:** tap any word in a phrase, example or definition to see what it means and turn it into a card, with that sentence as its first example.
-- **Review:** spaced repetition. A new card is shown first, then asked: meaning, gaps, articles, word order, typing, listening. You meet 10 new cards a day (change it at the bottom of the Words page). One wrong letter gets a second try. A word you know returns after 1, 3, 7, 16, 35 and 90 days. A miss returns tomorrow and drops two steps. Cards you miss three times ask you for a memory trick and appear under **Difficult**.
+- **Review:** spaced repetition. A new card is shown first, then asked: meaning, gaps, articles, word order, typing, listening. You meet 10 new cards a day (change it in Settings). One wrong letter gets a second try. A word you know returns after 1, 3, 7, 16, 35 and 90 days. A miss returns tomorrow and drops two steps. Cards you miss three times ask you for a memory trick and appear under **Difficult**.
 - **Links out:** hear a word in real videos on [YouGlish](https://youglish.com), or open a sentence in Google Translate. Nothing is sent until you click.
 - **Share to the app:** on Android, once installed, share text from any app to Merkwürdig and tap its words.
 - **Check my grammar:** checks your sentence or a card's examples with [LanguageTool](https://languagetool.org). The text is sent there only when you press the button.
@@ -31,7 +40,7 @@ The online version can be installed as an app on a phone or computer and then op
 
 ## Your data
 
-Cards are stored in your browser only. Use **Back up to a file** now and then: clearing browser data deletes them. Every device and browser keeps its own cards. To bring two together, save a backup on one (or use **Send to another device** on a phone) and choose **Restore or merge** on the other. For a card that exists on both, the newer text and the newer review progress win. Deleted cards are not tracked, so a card you deleted comes back if it is in the file.
+Cards are stored in your browser only. Use **Save a file** in Settings now and then: clearing browser data deletes them. Every device and browser keeps its own cards. To bring two together, save a backup on one (or use **Send to another device** on a phone) and choose **Open a file** in Settings on the other. For a card that exists on both, the newer text and the newer review progress win. Deleted cards are not tracked, so a card you deleted comes back if it is in the file.
 
 ## Sources
 
@@ -44,7 +53,7 @@ The mouth drawings are schematic. They show the right place and lip shape, not e
 
 ## Import format
 
-The **Import** page writes the request for you. If you want to make a file yourself, this is what it reads:
+The page **From your own text** writes the request for you. If you want to make a file yourself, this is what it reads:
 
 ```json
 {"cards": [

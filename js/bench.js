@@ -55,7 +55,7 @@ function binsView() {
 const TABS = {pre: 'Beginnings', end: 'Endings', hold: 'Hold or let go', bins: 'der, die, das'};
 function view() {
   if ((B.tab === 'pre' || B.tab === 'end') && B.goal[B.tab] === null) mission(B.tab);
-  return `<div class="in lab"><div class="head"><h1>Word lab</h1><div class="row">${Object.keys(TABS).map(k => `<button type="button" data-a="labtab" data-v="${k}" aria-pressed="${k === B.tab}">${TABS[k]}</button>`).join('')}</div></div>${B.tab === 'hold' ? holdView() : B.tab === 'bins' ? binsView() : workbench(B.tab)}</div>`;
+  return `<div class="in lab"><div class="labhead"><a class="crumb" href="#practise">Practise</a><h1>Word lab</h1><p class="lead">German builds words from small parts. Put parts together and see what the word means.</p></div><div class="head"><div class="row">${Object.keys(TABS).map(k => `<button type="button" data-a="labtab" data-v="${k}" aria-pressed="${k === B.tab}">${TABS[k]}</button>`).join('')}</div></div>${B.tab === 'hold' ? holdView() : B.tab === 'bins' ? binsView() : workbench(B.tab)}</div>`;
 }
 function put(v) {
   const i = v.indexOf(':'), k = v.slice(0, i), x = v.slice(i + 1), t = B.tab;
