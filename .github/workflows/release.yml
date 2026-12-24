@@ -46,7 +46,7 @@ jobs:
     permissions: {contents: read, pages: write, id-token: write}
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.again.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
       - id: how
@@ -62,4 +62,11 @@ jobs:
         with: {path: site}
       - if: steps.how.outputs.type == 'workflow'
         id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      # GitHub sometimes answers "try again later"
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 60
+      - if: steps.deploy.outcome == 'failure'
+        id: again
         uses: actions/deploy-pages@v4
