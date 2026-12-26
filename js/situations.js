@@ -1,10 +1,10 @@
 // Words, sentences and Redewendungen for real situations.
-// Words: German|English|example|translation. Lines to say: German|English|in simpler words. Redewendungen: German|English|in simpler words|example|gap|tone
+// Words: German|English|example|translation. Lines to say: German|English|in simpler words|tone. Redewendungen: German|English|in simpler words|example|gap|tone
 (() => {
 const rows = t => t.trim().split('\n').map(l => l.split('|'));
 const T = (id, name, about, words, say, idioms) => ({id, name, about,
   words: rows(words).map(([de, en, example, exen]) => ({de, en, example, exen})),
-  say: rows(say).map(([de, en, plain]) => ({de, en, plain: plain || '', phrase: 1})),
+  say: rows(say).map(([de, en, plain, tone]) => ({de, en, plain: plain || '', tone: tone || '', phrase: 1})),
   idioms: rows(idioms).map(([de, en, plain, example, gap, tone]) => ({de, en, plain, example, gap, tone: tone || '', phrase: 1}))});
 window.SITUATIONS = [
 T('alltag', 'Getting by', 'Ask, apologise, and say when you did not understand.',
@@ -425,6 +425,48 @@ Komm, einer geht noch!|Come on, one more!|So motiviert man jemanden beim Trainin
 den inneren Schweinehund überwinden|to overcome your weaker self|sich trotz Faulheit zu etwas zwingen|Heute habe ich den inneren Schweinehund überwunden und war joggen.|Schweinehund|colloquial
 Übung macht den Meister.|Practice makes perfect.|Wer viel übt, wird gut.|Beim ersten Mal klappt es selten. Übung macht den Meister.|Meister|proverb
 ohne Fleiß kein Preis|no pain, no gain|Nur wer sich anstrengt, erreicht etwas.|Steh auf und trainiere weiter: ohne Fleiß kein Preis!|Fleiß|proverb
-die Zähne zusammenbeißen|to grit your teeth|etwas Schweres tapfer aushalten|Noch zehn Sekunden, beiß die Zähne zusammen!|Zähne|`)
+die Zähne zusammenbeißen|to grit your teeth|etwas Schweres tapfer aushalten|Noch zehn Sekunden, beiß die Zähne zusammen!|Zähne|`),
+T('anime', 'Heard in anime', 'Big feelings, threats and insults. Good to understand, but not for the office.',
+`die Unverfrorenheit|impudence, nerve|Wo ist deine übliche Unverfrorenheit geblieben?|What happened to your usual nerve?
+der Schwur|oath|Er hat seinen Schwur gebrochen.|He broke his oath.
+der Makel|flaw|Der Plan hat nur einen kleinen Makel.|The plan has only one small flaw.
+die Zuneigung|affection|War das ein Ausdruck ihrer Zuneigung?|Was that an expression of her affection?
+eigensinnig|stubborn, headstrong|Sie ist klug, aber sehr eigensinnig.|She is clever but very headstrong.
+unerschütterlich|unshakeable|Ihr Glaube an ihn ist unerschütterlich.|Her faith in him is unshakeable.
+wohlauf|safe and well|Zum Glück sind alle wohlauf.|Luckily everyone is safe and well.
+stattlich|fine, imposing|Vor dem Tor stand ein stattlicher Mann.|An imposing man stood at the gate.
+empfinden|to feel|Was empfindest du für ihn?|What do you feel for him?
+abnippeln|to croak, to die|Der alte Motor ist endgültig abgenippelt.|The old engine has finally died.`,
+`Wie willst du dafür aufkommen?|How are you going to pay for that?|Wie willst du den Schaden bezahlen?
+Wo ist deine übliche Unverfrorenheit geblieben?|What happened to your usual nerve?|Sonst bist du doch immer so frech.
+Stirb mir nicht weg, du Narr!|Don’t you die on me, you fool!|Bleib am Leben!|dramatic
+Hier, brav aufessen!|Here, be good and eat it all up!|Iss alles auf.|as to a child
+Na los, komm schon!|Go on, come on!|Beeil dich! Trau dich!|colloquial
+Halt mal!|Hold this for a second!|Halt das bitte kurz fest.|colloquial; it can also mean „Wait!“
+Was laberst du denn da?|What are you babbling about?|Was redest du für einen Unsinn?|rude
+der Ordensführer|the leader of the order|der Anführer eines Ordens, zum Beispiel von Rittern
+Beinahe wäre ich diesem Vollhorst auch noch gefolgt.|I almost followed that complete idiot, too.|Fast wäre ich mit diesem Dummkopf gegangen.|rude
+Unsinn, du wärst definitiv vor mir abgenippelt.|Nonsense, you’d definitely have croaked before me.|Quatsch, du wärst sicher vor mir gestorben.|colloquial, disrespectful
+Du Flitzpiepe!|You twit!|Du Dummkopf!|a silly, fairly harmless insult
+Bitte lasst mich mit euch ein ordentliches Leben führen.|Please let me lead a decent life with you.|Ich möchte bei euch bleiben und anständig leben.
+Ich bin ja so froh, dass du wohlauf bist!|I’m so glad you’re safe and well!|Zum Glück geht es dir gut!
+Aus dir ist ja ein richtig stattlicher Mann geworden!|You’ve grown into such a fine man!|Du bist ja groß und stark geworden!|old-fashioned, friendly
+Du Depp! Das ist mein Text!|You idiot! That’s my line!|Das wollte ich doch sagen!|rude, or teasing among friends
+Danke, dass ihr euch heute alle hier für mein Bürschchen zusammengefunden habt.|Thank you all for gathering here today for my little lad.|Danke, dass ihr heute alle für meinen Jungen gekommen seid.
+Wie lange wollen Sie denn noch den Donnerbalken quälen?|How much longer are you going to hog the throne?|Wie lange sitzen Sie noch auf der Toilette?|crude, joking; a Donnerbalken is a beam over a pit, used as a toilet by soldiers
+Aber selbst ich weiß, dass man nicht ändern kann, wie ein anderer Mensch empfindet.|But even I know that you can’t change how another person feels.|Die Gefühle anderer kann man nicht ändern.
+Deshalb sollst du bitte Zeugin meines unerschütterlichen Schwurs werden!|So please be a witness to my unshakeable oath!|Du sollst hören, was ich fest verspreche.|solemn; „Zeugin“ is said to a woman, „Zeuge“ to a man
+Wir werden die gesamte Menschheit ausbessern, damit auch ja nie wieder ein Makel auftritt.|We will mend all of humanity, so that no flaw ever appears again.|Wir machen alle Menschen fehlerfrei.|a villain’s words; you normally mend things (ausbessern), not people
+Ich werde eben jetzt den König der Magier überflügeln.|I am going to surpass the king of the mages right now.|Ich werde jetzt besser als der beste Magier.|dramatic`,
+`hopsgehen|to bite the dust, to get lost|sterben, auch: verloren gehen oder kaputtgehen|Dieses Mal gehe ich hops.|hops|very colloquial; „hops“ stands at the end: ich gehe hops
+sein Leben aushauchen|to breathe one’s last|sterben|Wird ihnen nicht geholfen, hauchen sie schon bald ihr Leben aus!|Leben|literary
+keine Mühen scheuen|to spare no effort|alles tun, auch wenn es sehr anstrengend ist|Ich habe keine Mühen gescheut, dich zu retten, und dann finde ich dich hier so vor?|Mühen|
+etwas gebacken bekommen|to get something done|etwas schaffen|Ich mag Leute wie euch, die ihr Leben nicht selbst gebacken bekommen, nicht.|gebacken|colloquial, mostly with „nicht“
+jemanden nicht ausstehen können|to be unable to stand someone|jemanden überhaupt nicht mögen|Ich kann den Vogel nicht ausstehen.|ausstehen|colloquial; „Vogel“ means an odd person here
+mit jeder Faser seines Körpers|with every fibre of one’s being|ganz und gar, mit aller Kraft|Hat sie sich nicht immer mit jeder Faser ihres Körpers gegen mich gesträubt?|Faser|emphatic
+jemandem zu hoch sein|to be over someone’s head|zu schwierig sein, um es zu verstehen|War ihre eigensinnige Art etwa ein Ausdruck ihrer Zuneigung? Mann, das ist mir zu hoch.|hoch|colloquial
+eine Wucht sein|to be amazing|großartig sein|Du bist wirklich eine Wucht.|Wucht|colloquial, a little old-fashioned
+ausgedient haben|to have had its day|nicht mehr gebraucht werden|Julius hat für mich ausgedient.|ausgedient|cold when said about a person
+Die Zeit ist reif.|The time has come.|Jetzt ist der richtige Moment.|Worauf warten wir noch? Die Zeit ist reif.|reif|`)
 ];
 })();

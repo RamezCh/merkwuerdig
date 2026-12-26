@@ -216,7 +216,37 @@ friend, dumbbell, person, =einer noch!`, `happy person, ball*
 running person, dog*, bed
 happy person, trophy, arrow, =1  2  3 …
 running person, mountain, trophy
-person, mountain, clock`]
+person, mountain, clock`],
+anime: ['purple', `person, crown, rocket, star`, `pointing person, shrugging person, coin*
+shrugging person, crown, =frech?
+begging person, bed, heart
+person, plate*, =Brav!
+pointing person, running person
+person, present*, friend
+person, speech bubble, =Bla bla
+person, crown, friend, friend
+person, arrow, sign, friend
+shrugging person, friend, clock, =Unsinn!
+pointing person, duck, =Hihi
+begging person, friend, house
+hugging person, heart, sun
+person, trophy, happy person
+person, paper, friend, =Mein Text!
+friend, friend, person, candle
+person, door*, clock, =WC
+person, heart, lock, friend
+person, star, friend, =Ich schwöre!
+gear, person, gear, friend
+rocket, crown, person`, `person
+person
+person
+person
+person
+person
+person
+person
+person
+person`]
 };
 const FAR = /^(sun|moon|cloud|rain|star)$/;
 const scene = (bg, line) => {

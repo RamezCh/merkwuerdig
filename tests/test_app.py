@@ -93,7 +93,7 @@ def test_review(open_app):
 def test_every_idiom_has_its_own_drawing(open_app):
     g = open_app('#idioms')
     assert not g.evaluate("SITUATIONS.flatMap(s => s.idioms).filter(i => !IDIOM_ART[i.de]).map(i => i.de)")
-    assert g.locator('.idm svg').count() == 56
+    assert g.locator('.idm svg').count() == g.evaluate('SITUATIONS.flatMap(s => s.idioms).length') >= 66
 
 
 def test_every_sound_can_be_drawn(open_app):
