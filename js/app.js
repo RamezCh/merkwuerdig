@@ -151,7 +151,7 @@ const hard = c => (c.miss || 0) >= 3 && (c.box || 0) < 4;
 const inSet = w => { const [a, b] = w.de.includes(' ') ? w.de.split(' ') : ['', w.de]; return cards.some(c => c.word === b && (!a || c.article === a)); };
 const parts = w => !w.phrase && /^(der|die|das) /.test(w.de) ? [w.de.slice(0, 3), w.de.slice(4)] : ['', w.de];
 const owned = w => w.phrase ? cards.some(c => c.id === 'phrase|' + w.de) : inSet(w);
-const bookOf = s => [...s.words, ...(s.say || []), ...(s.idioms || [])];
+const bookOf = s => [...s.words, ...(s.say || []), ...(s.idioms || []), ...(s.more || []).flatMap(g => g.lines)];
 const bookList = s => s[0] === '~' ? SETS[+s.slice(1)] : SITUATIONS.find(x => x.id === s);
 const ask3 = l => { const left = l.filter(w => !owned(w)).length; return left ? l.length - left ? `Add the other ${left}` : `Add all ${left}` : ''; };
 // One line of the phrasebook: tap the text to hear it, tap Add to learn it
@@ -165,9 +165,13 @@ function setsView() {
   <section class="stack"><div><h2>Living here</h2><p class="soft">Rent, taxes, rubbish, doctors, and what is different in Austria and Switzerland.</p></div>${Base.all() ? `<div class="row">${Base.topics().map((t, i) => `<a class="btn" href="#base=t${i}">${t.name}${left('t' + i) ? '' : ' ✓'}</a>`).join('')}</div>` : `<p class="soft">${S.baseFail ? 'These words could not be loaded. Check your connection.' : 'Loading'}</p>`}</section></div>`;
   needDefs(s.words, again('sets'));
   const part = (name, about, l, from) => { if (!l || !l.length) return ''; const t = ask3(l), run = S.busy === 'set' && S.part === from; return `<section class="stack"><div class="parthead"><div><h2>${name}</h2>${about ? `<p class="soft small">${about}</p>` : ''}</div>${run ? `<span class="soft" role="status">Adding ${S.at} of ${S.of}</span>` : t ? `<button type="button" data-a="addset" data-v="${esc(key)}/${from}" ${S.busy === 'set' ? 'disabled' : ''}>${t}</button>` : '<span class="soft small">All added</span>'}</div><ul class="book">${l.map((w, i) => line(key, w, from + i)).join('')}</ul></section>`; };
+  // Many lines by topic: a section draws its lines only when it is open
+  let at = s.words.length + (s.say || []).length + (s.idioms || []).length; const opened = S.groups || (S.groups = new Set());
+  const more = (s.more || []).map((g, n) => { const from = at, l = g.lines, have = l.filter(owned).length, run = S.busy === 'set' && S.part === from, left = l.length - have; at += l.length;
+    return `<details id="group-${n}" ${opened.has(n) ? 'open' : ''}><summary data-a="group" data-v="${n}"><b>${g.name}</b><span>${have ? `${have} of ${l.length} added` : `${l.length} lines`}</span></summary>${opened.has(n) ? `<div class="hbody"><p class="soft">${I18n.on() ? g.de : g.about}</p><div class="row">${run ? `<span class="soft" role="status">Adding ${S.at} of ${S.of}</span>` : left ? `<button type="button" class="main" data-a="addset" data-v="${esc(key)}/${from}/10" ${S.busy === 'set' ? 'disabled' : ''}>${left > 10 ? 'Add 10' : ask3(l)}</button>${left > 10 ? `<button type="button" data-a="addset" data-v="${esc(key)}/${from}" ${S.busy === 'set' ? 'disabled' : ''}>${ask3(l)}</button>` : ''}` : '<span class="soft small">All added</span>'}</div><ul class="book">${l.map((w, i) => line(key, w, from + i)).join('')}</ul></div>` : ''}</details>`; }).join('');
   const w = s.words.length, y = (s.say || []).length, mine = bookOf(s).some(owned);
   return `<div class="in imp"><div>${crumb('sets', 'By place')}<h1>${s.name}</h1>${s.about ? `<p class="soft">${s.about}</p>` : ''}<p class="soft small">Tap a line to hear it. Added cards are spread out for you, up to ${lim} new ones a day.</p></div>
-  ${part('Say it', 'Ready to use as they are.', s.say, w)}${part('Words', '', s.words, 0)}${part('Redewendungen', 'Not to be taken literally. The line below says what is meant.', s.idioms, w + y)}
+  ${part('Say it', 'Ready to use as they are.', s.say, w)}${part('Words', '', s.words, 0)}${part('Redewendungen', 'Not to be taken literally. The line below says what is meant.', s.idioms, w + y)}${more ? `<section class="stack"><div><h2>500 more, by what they train</h2><p class="soft">Written for this app in the style of dubbed anime. They are not quotes from real shows.</p></div><div class="hmore">${more}</div></section>` : ''}
   ${mine ? '<div class="row"><a class="btn main" href="#review">Start review</a><a class="btn" href="#words">See your cards</a></div>' : ''}</div>`;
 }
 // Makes the card. Sentences are ready as they are, words get their grammar, sound and photo from Wiktionary.
@@ -189,7 +193,7 @@ async function addBook(list, part) {
   try { navigator.storage.persist(); } catch (x) {}
   toast(bad ? `Added ${n}. ${bad} could not be loaded. Check your connection and try again.` : n === 1 ? `Added „${list[0].de}“.` : `Added ${n}. They come up in your next reviews.`);
 }
-const addSet = v => { const [key, from] = v.split('/'), s = bookList(key), w = s.words.length, y = (s.say || []).length; return addBook(+from === 0 ? s.words : +from === w ? s.say : s.idioms, +from); };
+const addSet = v => { const [key, from, max] = v.split('/'), s = bookList(key), w = s.words.length, y = (s.say || []).length, all = bookOf(s), g = (s.more || []).find(g => all.indexOf(g.lines[0]) === +from); if (g) return addBook(g.lines.filter(x => !owned(x)).slice(0, +max || undefined), +from); return addBook(+from === 0 ? s.words : +from === w ? s.say : s.idioms, +from); };
 const addOne = v => { const [key, i] = v.split('/'); return addBook([bookOf(bookList(key))[+i]], -1); };
 // Lines from the situations that fit what is typed in the search box
 function bookHits(q) {
@@ -548,7 +552,7 @@ const muted = () => mem('Mute') === '1';
 // A new card is shown first and asked a few cards later
 function met() { const c = R.intro; if (!c) return; c.first = today(); save(c, 'rev'); R.ids.shift(); R.ids.splice(Math.min(3, R.ids.length), 0, c.id); nextCard(); }
 function nextCard() { ask(); render(); scrollTo(0, 0); const i = $('#ans') || $('[data-a=met]'); if (i) i.focus({preventScroll: true}); if (R.q && R.q.ear) act.ear(); }
-const norm = x => x.trim().toLowerCase().replace(/[.!?…]+$/, '').replace(/\s+/g, ' ');
+const norm = x => x.trim().toLowerCase().replace(/[’‘´`]/g, "'").replace(/[.!?…]+$/, '').replace(/\s+/g, ' ');
 const loose = x => norm(x).replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
 // Number of single-letter changes between two words, a swap of neighbours counting as one
 function apart(a, b) { const d = Array.from({length: a.length + 1}, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) { d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] !== b[j-1])); if (i > 1 && j > 1 && a[i-1] === b[j-2] && a[i-2] === b[j-1]) d[i][j] = Math.min(d[i][j], d[i-2][j-2] + 1); } return d[a.length][b.length]; }
@@ -650,7 +654,7 @@ const act = {
   install: async () => { const p = S.install; S.install = null; render(); if (p) p.prompt(); }, jump: v => { const e = $('#' + v); if (e) e.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); }, record, mine: () => playMine(), compare: () => hear(card(), 1, playMine), backup, restore: () => $('#restore').click(),
   extra: () => { startReview(true); render(); }, choose: v => answer(v), overrule, ear: () => hear(cards.find(c => c.id === R.ids[0]), 1), earslow: () => hear(cards.find(c => c.id === R.ids[0]), .6),
   revnext: nextCard, met, introhear: () => hear(R.intro, 1), giveup: () => answer('', true), tile: v => { R.order.push(+v); render(); const n = $('.pool button:not(:disabled)') || $('[data-a=order]'); if (n && document.activeElement === document.body) n.focus(); }, untile: v => { R.order.splice(+v, 1); render(); }, order: () => answer([R.q.first, ...R.order.map(i => R.q.tiles[i])].join(' ')),
-  mute: () => { mem('Mute', muted() ? '0' : '1'); if (muted()) { audio.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); } render(); }, goon: () => { startReview(false); render(); }, moreNew: () => { bonus += 5; startReview(false); render(); }, level: v => { setLevel(v); if (S.view === 'settings') return render(); location.hash = '#base'; }, addset: addSet, addone: addOne, saybook: v => speak(v.replace(/ …|…/g, ''), .95), send, revhear: () => hear(R.last, 1),
+  mute: () => { mem('Mute', muted() ? '0' : '1'); if (muted()) { audio.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); } render(); }, goon: () => { startReview(false); render(); }, moreNew: () => { bonus += 5; startReview(false); render(); }, level: v => { setLevel(v); if (S.view === 'settings') return render(); location.hash = '#base'; }, addset: addSet, addone: addOne, group: v => { const o = S.groups; o.has(+v) ? o.delete(+v) : o.add(+v); const y = scrollY; render(); scrollTo(0, y); const e = $(`#group-${v} > summary`); if (e) e.focus({preventScroll: true}); }, saybook: v => speak(v.replace(/ …|…/g, ''), .95), send, revhear: () => hear(R.last, 1),
   key: v => { const i = $('#ans'); i.setRangeText(v, i.selectionStart, i.selectionEnd, 'end'); i.focus(); }
 };
 Object.assign(act, Bench.act, Importer.act, Trainer.act, Learn.act, Folder.act, Home.act, baseAct, {ui: v => { if ((v === 'de') !== I18n.on()) I18n.set(v); }, explain: v => { mem('Explain', v); Learn.lang(); render(); }, homelearn: v => { const w = Base.all()[+v]; addBase([w]); toast(`Added „${w.word}“.`); render(); const i = $('#find'); if (i) { i.focus(); hint(); } }}, {checked: () => { const c = card(); delete c.ai; c.examples = (c.examples || []).map(exText); save(c); render(); toast('Marked as checked.'); }});

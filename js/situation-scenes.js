@@ -254,5 +254,6 @@ const scene = (bg, line) => {
   const put = (a, on) => a.map((x, i) => ({thing: x.replace('*', '').replace(/^arrow$/, 'arrow right'), size: x.endsWith('*') ? 'big' : 'medium', on, at: (i + .5) / a.length * 100}));
   return {background: bg, items: [...put(low, 'ground'), ...far.map((x, i) => ({thing: x, size: 'small', on: 'sky', at: 88 - i * 24})), ...(word ? [{text: word.slice(1), at: far.length ? 32 : 50, on: 'sky', size: 'medium'}] : [])]};
 };
+window.drawLine = scene;
 for (const s of SITUATIONS) { const [bg, own, say, idioms] = P[s.id]; s.scene = scene(bg, own); s.say.forEach((x, i) => x.scene = scene(bg, say.split('\n')[i])); s.idioms.forEach((x, i) => x.scene = scene(bg, idioms.split('\n')[i])); }
 })();

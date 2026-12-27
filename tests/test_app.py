@@ -170,3 +170,14 @@ def test_recording_compares_and_does_not_judge(open_app):
     text = g.inner_text('.result')
     assert 'Vergleiche jetzt mit dem Ohr' in text and 'Klingt es eher wie ie?' in text
     assert not g.locator('.vmap').count()
+
+
+def test_lines_by_topic(open_app):
+    """Every line can be drawn and asked about, and a section adds ten at a time."""
+    g = open_app('#sets=anime')
+    bad = g.evaluate("""() => SITUATIONS.flatMap(s => s.more || []).flatMap(g => g.lines).filter(l =>
+      !l.en || !l.plain || !Compose.svg(l.scene, '') || !new RegExp(`(?<!\\\\p{L})${l.gap}(?!\\\\p{L})`, 'u').test(l.de)).map(l => l.de)""")
+    assert not bad
+    g.click('#group-0 > summary')
+    g.click('#group-0 .hbody .main')
+    g.wait_for_function("document.querySelector('#group-0 > summary').textContent.includes('10 of 50')")
