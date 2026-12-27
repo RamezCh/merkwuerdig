@@ -272,7 +272,7 @@ Du bist mir ans Herz gewachsen.|I’ve grown fond of you.|Ich habe dich mit der 
 Mir fällt ein Stein vom Herzen.|That’s a weight off my mind.|Ich bin sehr erleichtert.|Stein|joy heart rock
 Mach dir keine Vorwürfe.|Don’t blame yourself.|Es ist nicht deine Schuld.|Vorwürfe|me you brokenheart
 Lass den Kopf nicht hängen!|Chin up!|Sei nicht traurig!|Kopf|joy beg sun
-Wein dich ruhig aus.|Go on, have a good cry.|Weine, so lange du möchtest.|aus|hug drop drop
+Wein dich ruhig aus.|Go on, have a good cry.|Weine, solange du möchtest.|aus|hug drop drop
 Ich drücke dir die Daumen.|I’ll keep my fingers crossed for you.|Ich wünsche dir viel Glück.|Daumen|joy star you
 Pass gut auf dich auf.|Take good care of yourself.|Sei vorsichtig, wenn ich nicht da bin.|Pass|me heart you moon
 Das werde ich dir nie vergessen.|I’ll never forget what you did for me.|Ich bin dir für immer dankbar.|vergessen|me heart present you
@@ -378,7 +378,7 @@ Deine Tage sind gezählt.|Your days are numbered.|Du lebst nicht mehr lange.|gez
 Menschen sind doch alle gleich.|Humans are all the same.|Alle Menschen machen dieselben Fehler.|gleich|you you you
 Eure Freundschaft ist eure Schwäche.|Your friendship is your weakness.|Weil ihr Freunde seid, kann ich euch besiegen.|Schwäche|you brokenheart you
 Ich habe nur mit euch gespielt.|I was only toying with you.|Ich habe noch nicht ernsthaft gekämpft.|gespielt|joy ball you
-Jetzt werde ich ernst machen.|Now I’m getting serious.|Ab jetzt kämpfe ich richtig.|ernst|point fire
+Jetzt werde ich Ernst machen.|Now I’m getting serious.|Ab jetzt kämpfe ich richtig.|Ernst|point fire
 Seht meine wahre Gestalt!|Behold my true form!|So sehe ich wirklich aus!|Gestalt|joy star eye
 Meine Macht kennt keine Grenzen.|My power knows no bounds.|Ich bin unendlich stark.|Grenzen|joy star star
 Sie waren nur Mittel zum Zweck.|They were merely a means to an end.|Ich habe sie nur benutzt.|Zweck|point gear you

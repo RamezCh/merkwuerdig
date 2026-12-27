@@ -1,6 +1,7 @@
 // The version of the app and what changed, newest first. sw.js reads it too: a new number is what tells installed copies to update.
-self.VERSION = '1.5.0';
+self.VERSION = '1.5.1';
 self.CHANGES = [
+  {v: '1.5.1', date: '2026-12-27', en: ['Two spelling mistakes corrected in the new lines'], de: ['Zwei Rechtschreibfehler in den neuen Sätzen berichtigt']},
   {v: '1.5.0', date: '2026-12-27', en: ['500 more lines on the page Heard in anime, in ten sections: little words like doch and halt, quick replies, threats, insults, slang verbs, feelings, solemn old words, villain talk, verbs with their small partners, and if only'], de: ['500 weitere Sätze auf der Seite In Anime gehört, in zehn Abschnitten: kleine Wörter wie doch und halt, schnelle Antworten, Drohungen, Beleidigungen, Umgangssprache, Gefühle, feierliche alte Wörter, Schurkensprache, Verben mit ihren kleinen Partnern und Wünsche mit hätte und wäre']},
   {v: '1.4.0', date: '2026-12-26', en: ['A new page under Find words, By place: Heard in anime, with 21 lines, 10 idioms and 10 words'], de: ['Eine neue Seite unter Wörter finden, Nach Ort: In Anime gehört, mit 21 Sätzen, 10 Redewendungen und 10 Wörtern']},
   {v: '1.3.0', date: '2026-12-24', en: ['The app no longer judges your pronunciation, because a microphone cannot tell what your tongue and lips did. You compare by ear, with a hint for each common mix-up'], de: ['Die App bewertet deine Aussprache nicht mehr, denn ein Mikrofon kann nicht erkennen, was Zunge und Lippen gemacht haben. Du vergleichst mit dem Ohr und bekommst einen Hinweis für jede typische Verwechslung']},
